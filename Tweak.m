@@ -1,13 +1,80 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <math.h>
 
 static char sgOriginal, sgGlass;
-static IMP originalLayout;
+static IMP originalLayout, estLayout;
+static Class estClass;
+static char sgBackdropColors, sgBackdropHidden, sgApplying;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:key]; return n ? MIN(hi, MAX(lo, n.doubleValue)) : fallback; }
 static BOOL sgEnabled(void) {
     NSNumber *enabled = [[NSUserDefaults standardUserDefaults] objectForKey:@"SodaGlass.enabled"];
     return !enabled || enabled.boolValue;
+}
+static BOOL sgIsESTabBar(UIView *view) {
+    return [NSStringFromClass(view.class) isEqualToString:@"ESTabBarController_swift.ESTabBar"] ||
+           (estClass && [view isKindOfClass:estClass]);
+}
+// Keep weak view references: no ownership of host view trees.
+static NSMapTable *sgViewMap(UIView *bar, const void *key) {
+    NSMapTable *map = objc_getAssociatedObject(bar, key);
+    if (!map) {
+        map = [NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(bar, key, map, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return map;
+}
+static void sgClearColor(UIView *bar, UIView *view) {
+    UIColor *color = view.backgroundColor;
+    if (!color || CGColorGetAlpha(color.CGColor) < 0.01) return;
+    [sgViewMap(bar, &sgBackdropColors) setObject:color forKey:view];
+    view.backgroundColor = UIColor.clearColor;
+}
+static void sgRestoreBackdrops(UIView *bar) {
+    NSMapTable *colors = objc_getAssociatedObject(bar, &sgBackdropColors);
+    for (UIView *view in colors.keyEnumerator) {
+        if ([view.backgroundColor isEqual:UIColor.clearColor])
+            view.backgroundColor = [colors objectForKey:view];
+    }
+    NSMapTable *hidden = objc_getAssociatedObject(bar, &sgBackdropHidden);
+    for (UIView *view in hidden.keyEnumerator) {
+        if (view.hidden) view.hidden = [[hidden objectForKey:view] boolValue];
+    }
+    objc_setAssociatedObject(bar, &sgBackdropColors, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(bar, &sgBackdropHidden, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static BOOL sgMatchesBarGeometry(UIView *view, UIView *bar) {
+    CGRect r = [view convertRect:view.bounds toView:bar];
+    CGRect b = bar.bounds;
+    if (r.size.width < b.size.width*0.9 || r.size.height < b.size.height*0.5 ||
+        r.size.height > b.size.height*1.25 ||
+        CGRectGetWidth(CGRectIntersection(r,b)) < b.size.width*0.85 ||
+        CGRectGetHeight(CGRectIntersection(r,b)) < b.size.height*0.45) return NO;
+    return YES;
+}
+static BOOL sgIsBackdrop(UIView *view, UIView *bar, UIView *glass) {
+    if (view == glass || [view isKindOfClass:UIControl.class] || !sgMatchesBarGeometry(view, bar)) return NO;
+    NSString *name = NSStringFromClass(view.class).lowercaseString;
+    if ([name containsString:@"item"] || [name containsString:@"button"] ||
+        [name containsString:@"content"] || [name containsString:@"container"] ||
+        [name containsString:@"indicator"] || [name containsString:@"selection"]) return NO;
+    return [name containsString:@"background"] || [name containsString:@"backdrop"] ||
+        [view isKindOfClass:UIVisualEffectView.class] ||
+        ([view isKindOfClass:UIImageView.class] && !view.userInteractionEnabled && view.subviews.count == 0);
+}
+static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
+    sgClearColor(bar, host);
+    for (UIView *view in [host.subviews copy]) {
+        if (view == bar || [bar isDescendantOfView:view] || view.hidden) continue;
+        if (sgIsBackdrop(view, bar, glass)) {
+            [sgViewMap(bar, &sgBackdropHidden) setObject:@NO forKey:view];
+            view.hidden = YES;
+        } else if (view.class == UIView.class && view.subviews.count == 0 &&
+                   sgMatchesBarGeometry(view, bar)) {
+            sgClearColor(bar, view);
+        }
+    }
 }
 static void sgRestore(UITabBar *bar) {
     NSArray *saved = objc_getAssociatedObject(bar, &sgOriginal);
@@ -62,9 +129,8 @@ static void sgLunaLayout(UIViewController *controller, SEL cmd) {
     objc_setAssociatedObject(bar,&lunaTarget,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sgCustom(bar);
 }
-static void sgLayout(UITabBar *bar, SEL cmd) {
-    ((void (*)(id,SEL))originalLayout)(bar, cmd);
-    if (!sgEnabled() || !bar.window || bar.items.count < 2) { sgRestore(bar); return; }
+static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
+    if (!sgEnabled() || !bar.window || (!custom && bar.items.count < 2)) { sgRestore(bar); return; }
     if (@available(iOS 26.0, *)) {
         Class glassClass = NSClassFromString(@"UIGlassEffect");
         SEL selector = NSSelectorFromString(@"effectWithStyle:");
@@ -87,13 +153,73 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
             [bar insertSubview:glass atIndex:0];
         }
         sgGeometry(bar, glass);
-        [bar sendSubviewToBack:glass];
+        if (bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
     }
+}
+static void sgApplyESTabBar(UIView *bar) {
+    if ([objc_getAssociatedObject(bar, &sgApplying) boolValue]) return;
+    objc_setAssociatedObject(bar, &sgApplying, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    @try {
+        BOOL eligible = sgEnabled() && bar.window && bar.bounds.size.width > 0 &&
+            bar.bounds.size.height >= 30 && bar.bounds.size.height <= 150;
+        BOOL native = [bar isKindOfClass:UITabBar.class];
+        if (!eligible) {
+            sgRestoreBackdrops(bar);
+            if (native) sgRestore((UITabBar *)bar);
+            else {
+                [objc_getAssociatedObject(bar, &sgGlass) removeFromSuperview];
+                objc_setAssociatedObject(bar, &sgGlass, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            return;
+        }
+        if (native) sgApplyUIKit((UITabBar *)bar, YES);
+        else sgCustom(bar);
+        UIView *glass = objc_getAssociatedObject(bar, &sgGlass);
+        if (!glass) return;
+        sgSuppressBackdrops(bar, bar, glass);
+        // Only the group observed in the device report, never the full-screen wrapper.
+        UIView *group = bar.superview;
+        for (NSUInteger i=0; group && i<3; i++,group=group.superview) {
+            if (![NSStringFromClass(group.class) isEqualToString:@"_UIBottomTabBarGroupView"]) continue;
+            if (fabs(group.bounds.size.width-bar.bounds.size.width) <= 4 &&
+                fabs(group.bounds.size.height-bar.bounds.size.height) <= 4)
+                sgSuppressBackdrops(bar, group, glass);
+            break;
+        }
+        if (bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
+    } @finally {
+        objc_setAssociatedObject(bar, &sgApplying, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+static void sgLayout(UITabBar *bar, SEL cmd) {
+    ((void (*)(id,SEL))originalLayout)(bar, cmd);
+    if (sgIsESTabBar(bar)) {
+        if (!estLayout) sgApplyESTabBar(bar);
+        return;
+    }
+    sgApplyUIKit(bar, NO);
+}
+static void sgESTabLayout(UIView *bar, SEL cmd) {
+    ((void (*)(id,SEL))estLayout)(bar, cmd);
+    sgApplyESTabBar(bar);
+}
+static void sgInstallESTab(void) {
+    if (estClass) return;
+    Class cls = NSClassFromString(@"ESTabBarController_swift.ESTabBar");
+    if (!cls || ![cls isSubclassOfClass:UIView.class]) return;
+    Method m = class_getInstanceMethod(cls, @selector(layoutSubviews));
+    if (!m) return;
+    IMP imp = method_getImplementation(m);
+    estClass = cls;
+    if (imp == (IMP)sgLayout) return; // inherited UIKit hook already handles it
+    estLayout = imp;
+    class_replaceMethod(cls, @selector(layoutSubviews), (IMP)sgESTabLayout, method_getTypeEncoding(m));
 }
 static char sgGesture;
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) sgCustom(v);
-    if ([v isKindOfClass:UITabBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
+    if (sgIsESTabBar(v)) { [v setNeedsLayout]; [v layoutIfNeeded]; sgApplyESTabBar(v); }
+    else if ([v isKindOfClass:UITabBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
 }
 static UIViewController *sgPresenter(UIWindow *w) {
@@ -164,7 +290,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     CGPoint p=[g locationInView:w];
     UIView *v=[w hitTest:p withEvent:nil];
     [w removeGestureRecognizer:g]; self.picker=nil;
-    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.0 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
+    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.1 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
     for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
     sgAppendPointCandidates(s, w, p);
     if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];
@@ -211,6 +337,7 @@ __attribute__((constructor)) static void sgInit(void) {
         class_replaceMethod(UITabBar.class,@selector(layoutSubviews),(IMP)sgLayout,method_getTypeEncoding(m));
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+        sgInstallESTab();
         Class container=NSClassFromString(@"LunaTabBarContainerController");
         SEL layout=@selector(viewDidLayoutSubviews);
         Method method=container ? class_getInstanceMethod(container,layout) : NULL;
@@ -219,7 +346,7 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) sgAttach(n.object); }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) { sgInstallESTab(); sgAttach(n.object); } }];
         for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
     });
 }
