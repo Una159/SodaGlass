@@ -6,7 +6,7 @@
 static char sgOriginal, sgGlass;
 static IMP originalLayout, estLayout;
 static Class estClass;
-static char sgBackdropColors, sgBackdropHidden, sgApplying;
+static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey, sgProxyHidden;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:key]; return n ? MIN(hi, MAX(lo, n.doubleValue)) : fallback; }
 static BOOL sgEnabled(void) {
     NSNumber *enabled = [[NSUserDefaults standardUserDefaults] objectForKey:@"SodaGlass.enabled"];
@@ -138,7 +138,156 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
         [bar insertSubview:glass belowSubview:anchor];
     return YES;
 }
+// A separate UIKit bar; it owns presentation only. The host owns every navigation action.
+@interface SGNativeProxyBar : UITabBar <UITabBarDelegate>
+@property(nonatomic,weak) UITabBar *hostBar;
+@property(nonatomic,copy) NSArray<UIControl *> *hostControls;
+@property(nonatomic,copy) NSArray<UITabBarItem *> *hostItems;
+@end
+static NSUInteger sgHostSelection(UITabBar *bar) {
+    if (!bar.selectedItem) return NSNotFound;
+    return [bar.items indexOfObjectIdenticalTo:bar.selectedItem];
+}
+static UIControlEvents sgHostEvent(UIControl *control) {
+    UIControlEvents events = control.allControlEvents;
+    if (events & UIControlEventTouchUpInside) return UIControlEventTouchUpInside;
+    if (events & UIControlEventPrimaryActionTriggered) return UIControlEventPrimaryActionTriggered;
+    return 0;
+}
+@implementation SGNativeProxyBar
+- (UIEdgeInsets)safeAreaInsets {
+    UIEdgeInsets insets = [super safeAreaInsets];
+    insets.bottom = MAX(insets.bottom, self.hostBar.safeAreaInsets.bottom);
+    return insets;
+}
+- (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
+    NSUInteger index = [self.items indexOfObjectIdenticalTo:item];
+    UITabBar *host = self.hostBar;
+    if (!host || index >= self.hostControls.count || index >= host.items.count ||
+        host.items[index] != self.hostItems[index]) return;
+    UIControl *control = self.hostControls[index];
+    UIControlEvents event = sgHostEvent(control);
+    if (event && control.enabled && [control isDescendantOfView:host])
+        [control sendActionsForControlEvents:event];
+    // The app may reject selection or use the center slot to play/pause.
+    NSUInteger selected = sgHostSelection(host);
+    if (selected < self.items.count) self.selectedItem = self.items[selected];
+    [host setNeedsLayout];
+}
+@end
+static void sgFindESTabControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
+    if (depth > 5 || result.count > 5 || [root isKindOfClass:SGNativeProxyBar.class]) return;
+    NSString *name = NSStringFromClass(root.class);
+    if ([root isKindOfClass:UIControl.class] &&
+        ([name isEqualToString:@"ESTabBarController_swift.ESTabBarItemContainer"] ||
+         [name isEqualToString:@"_TtC24ESTabBarController_swift21ESTabBarItemContainer"])) {
+        [result addObject:(UIControl *)root];
+        return;
+    }
+    for (UIView *child in root.subviews) sgFindESTabControls(child,result,depth+1);
+}
+static void sgRestoreProxy(UIView *bar) {
+    NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
+    for (UIView *view in saved.keyEnumerator) {
+        if (view.hidden) view.hidden = [[saved objectForKey:view] boolValue];
+    }
+    objc_setAssociatedObject(bar,&sgProxyHidden,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [objc_getAssociatedObject(bar,&sgProxyKey) removeFromSuperview];
+    objc_setAssociatedObject(bar,&sgProxyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *glass = objc_getAssociatedObject(bar,&sgGlass);
+    glass.hidden = NO;
+}
+static void sgProxyHide(UIView *bar, UIView *view) {
+    if (!view.hidden) {
+        [sgViewMap(bar,&sgProxyHidden) setObject:@NO forKey:view];
+        view.hidden = YES;
+    }
+}
+static BOOL sgSameObjects(NSArray *a, NSArray *b) {
+    if (a.count != b.count) return NO;
+    for (NSUInteger i=0;i<a.count;i++) if (a[i] != b[i]) return NO;
+    return YES;
+}
+static BOOL sgApplyNativeProxy(UITabBar *bar) {
+    if (@available(iOS 26.0,*)) {} else return NO;
+    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"] ||
+        bar.items.count != 5 || sgHostSelection(bar) >= 5 ||
+        bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight) return NO;
+    // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
+    NSMutableArray<UIControl *> *controls = [NSMutableArray array];
+    sgFindESTabControls(bar,controls,0);
+    if (controls.count != 5) return NO;
+    [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
+        CGFloat ax=CGRectGetMidX([a convertRect:a.bounds toView:bar]);
+        CGFloat bx=CGRectGetMidX([b convertRect:b.bounds toView:bar]);
+        return ax < bx ? NSOrderedAscending : ax > bx ? NSOrderedDescending : NSOrderedSame;
+    }];
+    NSMapTable *alreadyHidden = objc_getAssociatedObject(bar,&sgProxyHidden);
+    CGFloat lastX = -CGFLOAT_MAX;
+    for (UIControl *c in controls) {
+        CGRect r = [c convertRect:c.bounds toView:bar];
+        if (!sgHostEvent(c) || c.bounds.size.width < 20 || c.bounds.size.height < 20 ||
+            CGRectGetMidX(r) <= lastX || (c.hidden && ![alreadyHidden objectForKey:c])) return NO;
+        lastX=CGRectGetMidX(r);
+    }
+    SGNativeProxyBar *proxy = objc_getAssociatedObject(bar,&sgProxyKey);
+    if (!proxy) {
+        proxy = [SGNativeProxyBar new];
+        proxy.hostBar = bar;
+        proxy.delegate = proxy;
+        proxy.tintColor = UIColor.labelColor;
+        proxy.unselectedItemTintColor = UIColor.secondaryLabelColor;
+        proxy.backgroundColor = UIColor.clearColor;
+        objc_setAssociatedObject(bar,&sgProxyKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [bar addSubview:proxy];
+    }
+    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,bar.items)) {
+        // Restore the old controls before binding replacements.
+        NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
+        for (UIView *view in saved.keyEnumerator) if (view.hidden) view.hidden = [[saved objectForKey:view] boolValue];
+        objc_setAssociatedObject(bar,&sgProxyHidden,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        proxy.hostControls = controls;
+        proxy.hostItems = bar.items;
+        NSMutableArray *items = [NSMutableArray array];
+        NSArray *fallback = @[@"square.grid.2x2", @"waveform", @"music.note", @"gift", @"person.crop.circle"];
+        NSArray *labels = @[@"发现", @"听抖音", @"音乐", @"福利", @"我的"];
+        for (NSUInteger i=0;i<5;i++) {
+            UITabBarItem *source = bar.items[i];
+            UIImage *image = source.image ?: [UIImage systemImageNamed:fallback[i]];
+            UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[i]
+                                                            image:image selectedImage:source.selectedImage ?: image];
+            item.tag = i;
+            [items addObject:item];
+        }
+        [proxy setItems:items animated:NO];
+    }
+    for (NSUInteger i=0;i<5;i++) {
+        UITabBarItem *source = bar.items[i], *item = proxy.items[i];
+        if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
+        if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
+        if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
+        if (!((item.badgeValue==source.badgeValue)||[item.badgeValue isEqual:source.badgeValue])) item.badgeValue=source.badgeValue;
+        item.enabled=source.enabled;
+    }
+    NSUInteger selected=sgHostSelection(bar);
+    if (selected < proxy.items.count && proxy.selectedItem != proxy.items[selected])
+        proxy.selectedItem=proxy.items[selected];
+    // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
+    CGRect frame=bar.bounds;
+    if (!CGRectEqualToRect(proxy.frame,frame)) proxy.frame=frame;
+    for (UIControl *control in controls) sgProxyHide(bar,control);
+    for (UIView *child in [bar.subviews copy]) {
+        NSString *name=NSStringFromClass(child.class);
+        if ([name isEqualToString:@"UITabBarButton"] || [name isEqualToString:@"_UITabBarButton"])
+            sgProxyHide(bar,child);
+    }
+    UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
+    glass.hidden=YES;
+    if (bar.subviews.lastObject != proxy) [bar bringSubviewToFront:proxy];
+    return YES;
+}
 static void sgRestore(UITabBar *bar) {
+    sgRestoreProxy(bar);
     NSArray *saved = objc_getAssociatedObject(bar, &sgOriginal);
     if (!saved) return;
     bar.standardAppearance = saved[0];
@@ -250,12 +399,14 @@ static void sgApplyESTabBar(UIView *bar) {
             break;
         }
         if (!exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
+        if (!native || !sgApplyNativeProxy((UITabBar *)bar)) sgRestoreProxy(bar);
     } @finally {
         objc_setAssociatedObject(bar, &sgApplying, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
 static void sgLayout(UITabBar *bar, SEL cmd) {
     ((void (*)(id,SEL))originalLayout)(bar, cmd);
+    if ([bar isKindOfClass:SGNativeProxyBar.class]) return;
     if (sgIsESTabBar(bar)) {
         if (!estLayout) sgApplyESTabBar(bar);
         return;
@@ -283,7 +434,7 @@ static char sgGesture;
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) sgCustom(v);
     if (sgIsESTabBar(v)) { [v setNeedsLayout]; [v layoutIfNeeded]; sgApplyESTabBar(v); }
-    else if ([v isKindOfClass:UITabBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
+    else if ([v isKindOfClass:UITabBar.class] && ![v isKindOfClass:SGNativeProxyBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
 }
 static UIViewController *sgPresenter(UIWindow *w) {
@@ -354,7 +505,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     CGPoint p=[g locationInView:w];
     UIView *v=[w hitTest:p withEvent:nil];
     [w removeGestureRecognizer:g]; self.picker=nil;
-    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.2 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
+    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.3.0 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
     for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
     // Report the verified field resolution, never content or account information.
     UIView *bar = [w hitTest:p withEvent:nil];
@@ -364,6 +515,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
           sgESTabField(bar,"backgroundView",UIView.class) ? @"yes" : @"no",
           sgESTabField(bar,"contentView",UIView.class) ? @"yes" : @"no",
           objc_getAssociatedObject(bar,&sgGlass) ? @"yes" : @"no"];
+        [s appendFormat:@"\nNative system tab bar: %@\n", objc_getAssociatedObject(bar,&sgProxyKey) ? @"active" : @"fallback"];
     }
     sgAppendPointCandidates(s, w, p);
     if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];

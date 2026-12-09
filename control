@@ -1,6 +1,6 @@
 Package: com.una.sodaglass
 Name: SodaGlass
-Version: 0.2.2
+Version: 0.3.0
 Architecture: iphoneos-arm64
 Description: Experimental native glass appearance for supported music app tab bars
 Maintainer: Una159
