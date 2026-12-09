@@ -101,6 +101,56 @@ static UIViewController *sgPresenter(UIWindow *w) {
     while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc=vc.presentedViewController;
     return vc;
 }
+
+/* Opt-in picker diagnostics: geometry and class names only. */
+static void sgCollectPointCandidates(UIView *view, UIWindow *window, CGPoint point,
+                                     NSUInteger depth, NSUInteger *budget,
+                                     NSMutableArray<NSString *> *rows) {
+    if (depth > 24 || *budget == 0 || rows.count >= 8 || view.hidden || view.alpha < 0.02) return;
+    --(*budget);
+    CGRect frame = [view convertRect:view.bounds toView:window];
+    BOOL contains = CGRectContainsPoint(frame, point);
+    if (!contains && view.clipsToBounds) return;
+    for (UIView *child in view.subviews.reverseObjectEnumerator) {
+        if (*budget == 0 || rows.count >= 8) break;
+        sgCollectPointCandidates(child, window, point, depth + 1, budget, rows);
+    }
+    CGSize screen = window.bounds.size;
+    BOOL fullScreen = frame.size.width >= 0.95 * screen.width &&
+                      frame.size.height >= 0.95 * screen.height;
+    if (!contains || fullScreen || rows.count >= 8 ||
+        frame.size.width < 10 || frame.size.height < 10) return;
+    [rows addObject:[NSString stringWithFormat:@"%@ %@ parent=%@",
+                     NSStringFromClass(view.class), NSStringFromCGRect(frame),
+                     view.superview ? NSStringFromClass(view.superview.class) : @"-"]];
+}
+
+static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, CGPoint p) {
+    if (!source) return;
+    [report appendString:@"\n视图探针 v2（仅类名和坐标）\n"];
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+    for (UIWindow *w in source.windowScene.windows.reverseObjectEnumerator) {
+        if (w != source && !w.hidden && w.alpha >= 0.02) [windows addObject:w];
+        if (windows.count == 2) break;
+    }
+    [windows addObject:source];
+    [windows sortUsingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
+        if (a.windowLevel > b.windowLevel) return NSOrderedAscending;
+        if (a.windowLevel < b.windowLevel) return NSOrderedDescending;
+        return NSOrderedSame;
+    }];
+    for (UIWindow *w in windows) {
+        CGPoint hit = [source convertPoint:p toWindow:w];
+        if (!CGRectContainsPoint(w.bounds, hit)) continue;
+        NSMutableArray<NSString *> *rows = [NSMutableArray array];
+        NSUInteger budget = 320;
+        sgCollectPointCandidates(w, w, hit, 0, &budget, rows);
+        [report appendFormat:@"%@ point=%@ · %@\n",
+         w == source ? @"点选窗口" : @"同场景可见窗口", NSStringFromCGPoint(hit),
+         rows.count ? [rows componentsJoinedByString:@"\n"] : @"没有候选"];
+    }
+}
+
 @interface SGDebug : NSObject
 @property(nonatomic,weak) UIWindow *window;
 @property(nonatomic,strong) UITapGestureRecognizer *picker;
@@ -116,6 +166,7 @@ static UIViewController *sgPresenter(UIWindow *w) {
     [w removeGestureRecognizer:g]; self.picker=nil;
     NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.0 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
     for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
+    sgAppendPointCandidates(s, w, p);
     if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];
     [self.reports addObject:s];
     [self copyReport:s];
