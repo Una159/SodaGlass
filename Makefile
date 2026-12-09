@@ -5,5 +5,5 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = SodaGlass
 SodaGlass_FILES = Tweak.m
 SodaGlass_CFLAGS = -fobjc-arc
-SodaGlass_FRAMEWORKS = UIKit Foundation
+SodaGlass_FRAMEWORKS = UIKit Foundation MediaPlayer
 include $(THEOS_MAKE_PATH)/tweak.mk

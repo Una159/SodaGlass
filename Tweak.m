@@ -2,6 +2,25 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <math.h>
+#import <MediaPlayer/MediaPlayer.h>
+
+#define SG_VERSION @"0.4.0"
+static BOOL sgOption(NSString *key, BOOL fallback) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
+    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
+}
+static char sgStatusKey;
+static NSString *sgLastStatus = @"等待底栏加载";
+static BOOL sgStatus(UIView *bar, NSString *reason) {
+    if (![objc_getAssociatedObject(bar,&sgStatusKey) isEqual:reason])
+        objc_setAssociatedObject(bar,&sgStatusKey,reason,OBJC_ASSOCIATION_COPY_NONATOMIC);
+    sgLastStatus = reason;
+    return NO;
+}
+static void sgUpdateMini(UITabBar *bar);
+static void sgWatchMini(UITabBar *bar);
+static void sgRemoveMini(UIView *bar);
+static void sgRefresh(UIView *v);
 
 static char sgOriginal, sgGlass;
 static IMP originalLayout, estLayout;
@@ -187,6 +206,7 @@ static void sgFindESTabControls(UIView *root, NSMutableArray<UIControl *> *resul
     for (UIView *child in root.subviews) sgFindESTabControls(child,result,depth+1);
 }
 static void sgRestoreProxy(UIView *bar) {
+    sgRemoveMini(bar);
     NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
     for (UIView *view in saved.keyEnumerator) {
         if (view.hidden) view.hidden = [[saved objectForKey:view] boolValue];
@@ -209,14 +229,18 @@ static BOOL sgSameObjects(NSArray *a, NSArray *b) {
     return YES;
 }
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
-    if (@available(iOS 26.0,*)) {} else return NO;
-    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"] ||
-        bar.items.count != 5 || sgHostSelection(bar) >= 5 ||
-        bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight) return NO;
+    if (!sgOption(@"SodaGlass.native",YES)) return sgStatus(bar,@"原生底栏已关闭");
+    if (@available(iOS 26.0,*)) {} else return sgStatus(bar,@"系统低于 iOS 26");
+    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"])
+        return sgStatus(bar,@"未验证的宿主版本");
+    if (bar.items.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"宿主标签数 %lu/5",(unsigned long)bar.items.count]);
+    if (sgHostSelection(bar) >= 5) return sgStatus(bar,@"宿主没有可确认的选中标签");
+    if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
+        return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
     NSMutableArray<UIControl *> *controls = [NSMutableArray array];
     sgFindESTabControls(bar,controls,0);
-    if (controls.count != 5) return NO;
+    if (controls.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"识别到 %lu/5 个宿主按钮",(unsigned long)controls.count]);
     [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
         CGFloat ax=CGRectGetMidX([a convertRect:a.bounds toView:bar]);
         CGFloat bx=CGRectGetMidX([b convertRect:b.bounds toView:bar]);
@@ -226,8 +250,10 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     CGFloat lastX = -CGFLOAT_MAX;
     for (UIControl *c in controls) {
         CGRect r = [c convertRect:c.bounds toView:bar];
-        if (!sgHostEvent(c) || c.bounds.size.width < 20 || c.bounds.size.height < 20 ||
-            CGRectGetMidX(r) <= lastX || (c.hidden && ![alreadyHidden objectForKey:c])) return NO;
+        if (!sgHostEvent(c)) return sgStatus(bar,[NSString stringWithFormat:@"宿主按钮未注册可转发事件：%lu",(unsigned long)[controls indexOfObjectIdenticalTo:c]]);
+        if (c.bounds.size.width < 20 || c.bounds.size.height < 20 ||
+            CGRectGetMidX(r) <= lastX || (c.hidden && ![alreadyHidden objectForKey:c]))
+            return sgStatus(bar,@"宿主按钮尚未布局或已有隐藏项");
         lastX=CGRectGetMidX(r);
     }
     SGNativeProxyBar *proxy = objc_getAssociatedObject(bar,&sgProxyKey);
@@ -284,7 +310,132 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
     glass.hidden=YES;
     if (bar.subviews.lastObject != proxy) [bar bringSubviewToFront:proxy];
+    sgStatus(bar,@"原生 UIKit 底栏已启用");
+    sgWatchMini(bar);
+    if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
+}
+// Opt-in accessory: public Now Playing metadata only, no playback or network hooks.
+static char sgMiniKey, sgMiniStatusKey;
+static NSHashTable<UITabBar *> *sgMiniBars;
+@interface SGTrackAccessory : UIControl
+@property(nonatomic,weak) UITabBar *hostBar;
+@property(nonatomic,strong) UIVisualEffectView *material;
+@property(nonatomic,strong) UILabel *titleLabel;
+@property(nonatomic,strong) UILabel *artistLabel;
+@property(nonatomic,strong) UIImageView *cover;
+@property(nonatomic,strong) UIImageView *arrow;
+@property(nonatomic,strong) MPMediaItemArtwork *artwork;
+@property(nonatomic,copy) NSString *trackKey;
+- (void)applyInfo:(NSDictionary *)info;
+@end
+@implementation SGTrackAccessory
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self=[super initWithFrame:frame])) {
+        Class cls=NSClassFromString(@"UIGlassEffect");
+        SEL selector=NSSelectorFromString(@"effectWithStyle:");
+        UIVisualEffect *effect=[cls respondsToSelector:selector] ? ((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,selector,0) : nil;
+        _material=[[UIVisualEffectView alloc] initWithEffect:effect ?: [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+        _material.userInteractionEnabled=NO;
+        _material.clipsToBounds=YES;
+        _material.layer.cornerRadius=20;
+        [self addSubview:_material];
+        _cover=[UIImageView new]; _cover.contentMode=UIViewContentModeScaleAspectFill;
+        _cover.clipsToBounds=YES; _cover.layer.cornerRadius=9;
+        _titleLabel=[UILabel new]; _titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        _artistLabel=[UILabel new]; _artistLabel.font=[UIFont systemFontOfSize:12];
+        _titleLabel.textColor=UIColor.labelColor; _artistLabel.textColor=UIColor.secondaryLabelColor;
+        _arrow=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.up"]];
+        _arrow.tintColor=UIColor.secondaryLabelColor; _arrow.contentMode=UIViewContentModeScaleAspectFit;
+        for (UIView *view in @[_cover,_titleLabel,_artistLabel,_arrow]) { view.userInteractionEnabled=NO; [_material.contentView addSubview:view]; }
+        self.isAccessibilityElement=YES; self.accessibilityTraits=UIAccessibilityTraitButton;
+        self.accessibilityHint=@"打开音乐页面";
+        [self addTarget:self action:@selector(openMusic) forControlEvents:UIControlEventTouchUpInside];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.material.frame=self.bounds;
+    CGFloat h=self.bounds.size.height, w=self.bounds.size.width;
+    self.cover.frame=CGRectMake(9,7,h-14,h-14);
+    CGFloat x=h+4;
+    self.titleLabel.frame=CGRectMake(x,6,MAX(0,w-x-38),22);
+    self.artistLabel.frame=CGRectMake(x,27,MAX(0,w-x-38),18);
+    self.arrow.frame=CGRectMake(w-31,(h-16)/2,16,16);
+}
+- (void)applyInfo:(NSDictionary *)info {
+    NSString *title=[info[MPMediaItemPropertyTitle] isKindOfClass:NSString.class] ? info[MPMediaItemPropertyTitle] : @"";
+    NSString *artist=[info[MPMediaItemPropertyArtist] isKindOfClass:NSString.class] ? info[MPMediaItemPropertyArtist] : @"";
+    self.titleLabel.text=title; self.artistLabel.text=artist;
+    self.accessibilityLabel=[NSString stringWithFormat:@"%@ %@",title,artist];
+    MPMediaItemArtwork *art=[info[MPMediaItemPropertyArtwork] isKindOfClass:MPMediaItemArtwork.class] ? info[MPMediaItemPropertyArtwork] : nil;
+    NSString *key=[NSString stringWithFormat:@"%@|%@",title,artist];
+    if (art!=self.artwork || ![key isEqual:self.trackKey]) {
+        self.artwork=art; self.trackKey=key;
+        self.cover.image=[art imageWithSize:CGSizeMake(88,88)] ?: [UIImage systemImageNamed:@"music.note"];
+    }
+}
+- (void)openMusic {
+    UITabBar *bar=self.hostBar;
+    SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
+    if (proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) return;
+    UIControl *center=proxy.hostControls[2];
+    if (proxy.hostItems[2]!=bar.items[2] || !center.enabled || ![center isDescendantOfView:bar]) return;
+    UIControlEvents event=sgHostEvent(center);
+    if (event) [center sendActionsForControlEvents:event];
+    [bar setNeedsLayout];
+}
+@end
+static void sgRemoveMini(UIView *bar) {
+    [objc_getAssociatedObject(bar,&sgMiniKey) removeFromSuperview];
+    objc_setAssociatedObject(bar,&sgMiniKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static BOOL sgBarVisible(UIView *bar) {
+    UIWindow *w=bar.window;
+    if (!w || !w.isKeyWindow || w.windowScene.activationState!=UISceneActivationStateForegroundActive) return NO;
+    if (w.rootViewController.presentedViewController) return NO;
+    for (UIResponder *r=bar.nextResponder;r;r=r.nextResponder)
+        if ([r isKindOfClass:UIViewController.class] && ((UIViewController *)r).presentedViewController) return NO;
+    for (UIView *v=bar; v; v=v.superview) if (v.hidden || v.alpha<0.95) return NO;
+    CGRect r=[bar convertRect:bar.bounds toView:w];
+    return CGRectGetMaxY(r) >= CGRectGetMaxY(w.bounds)-12 && CGRectGetMaxY(r)<=CGRectGetMaxY(w.bounds)+12
+       && CGRectGetWidth(r)>=CGRectGetWidth(w.bounds)*0.85;
+}
+static void sgWatchMini(UITabBar *bar) {
+    if (!sgMiniBars) sgMiniBars=[NSHashTable weakObjectsHashTable];
+    if (![sgMiniBars containsObject:bar]) {
+        [sgMiniBars addObject:bar];
+        sgUpdateMini(bar);
+    }
+}
+static void sgUpdateMini(UITabBar *bar) {
+    NSString *reason=nil;
+    NSDictionary *info=nil;
+    UIView *parent=nil;
+    CGRect frame=CGRectZero;
+    if (!sgEnabled() || !sgOption(@"SodaGlass.mini",NO)) reason=@"已关闭";
+    else if (!objc_getAssociatedObject(bar,&sgProxyKey) || !sgBarVisible(bar) || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) reason=@"当前页面不适用";
+    else {
+        info=MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+        if (![info[MPMediaItemPropertyTitle] isKindOfClass:NSString.class] || ![info[MPMediaItemPropertyTitle] length]) reason=@"等待歌曲信息";
+        else {
+            // Choose a containing ancestor, never a new UIWindow. Keep the card inside its hit-test bounds.
+            for (UIView *v=bar.superview; v && v!=bar.window; v=v.superview) {
+                CGRect r=[bar convertRect:bar.bounds toView:v];
+                CGRect candidate=CGRectMake(CGRectGetMinX(r)+18,CGRectGetMinY(r)-61,CGRectGetWidth(r)-36,53);
+                if (candidate.size.width>=220 && CGRectContainsRect(v.bounds,candidate)) { parent=v; frame=candidate; break; }
+            }
+            if (!parent) reason=@"没有安全的布局空间";
+        }
+    }
+    objc_setAssociatedObject(bar,&sgMiniStatusKey,reason ?: @"悬浮歌曲卡片已显示",OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (reason) { sgRemoveMini(bar); return; }
+    SGTrackAccessory *card=objc_getAssociatedObject(bar,&sgMiniKey);
+    if (!card) { card=[[SGTrackAccessory alloc] initWithFrame:frame]; card.hostBar=bar; objc_setAssociatedObject(bar,&sgMiniKey,card,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    if (card.superview!=parent) [parent addSubview:card];
+    if (!CGRectEqualToRect(frame,card.frame)) card.frame=frame;
+    [card applyInfo:info];
 }
 static void sgRestore(UITabBar *bar) {
     sgRestoreProxy(bar);
@@ -375,6 +526,7 @@ static void sgApplyESTabBar(UIView *bar) {
             bar.bounds.size.height >= 30 && bar.bounds.size.height <= 150;
         BOOL native = [bar isKindOfClass:UITabBar.class];
         if (!eligible) {
+            sgStatus(bar,sgEnabled() ? @"当前底栏未显示" : @"SodaGlass 已关闭");
             sgRestoreBackdrops(bar);
             if (native) sgRestore((UITabBar *)bar);
             else {
@@ -386,7 +538,7 @@ static void sgApplyESTabBar(UIView *bar) {
         if (native) sgApplyUIKit((UITabBar *)bar, YES);
         else sgCustom(bar);
         UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
-        if (!glass) return;
+        if (!glass) { sgStatus(bar,@"系统玻璃不可用"); return; }
         BOOL exact = sgApplyExactESTabBackdrop(bar, glass);
         if (!exact) sgSuppressBackdrops(bar, bar, glass);
         // Only the group observed in the device report, never the full-screen wrapper.
@@ -492,6 +644,72 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     }
 }
 
+@interface SGSettingsController : UITableViewController
+@property(nonatomic,weak) UIWindow *hostWindow;
+@end
+@implementation SGSettingsController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title=@"SodaGlass";
+    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
+}
+- (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); }]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0 ? 3 : section==1 ? 2 : 2; }
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"外观",@"运行状态",@"维护"][section]; }
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section==0) return @"原生底栏无法安全接管时自动回退。悬浮歌曲卡片是实验性功能，仅在非音乐页且取得系统播放信息时显示。";
+    if (section==1) return @"当前版本仅适配汽水音乐 22.0.0，不修改账户、音频或付费逻辑。";
+    return @"恢复仅删除 SodaGlass 自身的偏好设置。";
+}
+- (void)changed:(UISwitch *)sender {
+    NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.native",@"SodaGlass.mini"];
+    if (sender.tag<0 || sender.tag>=3) return;
+    [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:keys[sender.tag]];
+    if (self.hostWindow) sgRefresh(self.hostWindow);
+    [self.tableView reloadData];
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    cell.selectionStyle=UITableViewCellSelectionStyleNone;
+    if (path.section==0) {
+        NSArray *titles=@[@"启用 SodaGlass",@"原生悬浮底栏",@"悬浮歌曲卡片"];
+        NSArray *subtitles=@[@"全局外观开关",@"系统 UIKit 负责选中效果",@"实验 · 点击进入音乐页"];
+        NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.native",@"SodaGlass.mini"];
+        cell.textLabel.text=titles[path.row]; cell.detailTextLabel.text=subtitles[path.row];
+        UISwitch *toggle=[UISwitch new]; toggle.tag=path.row;
+        toggle.on=sgOption(keys[path.row],path.row!=2);
+        toggle.enabled=path.row==0 || sgEnabled();
+        [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView=toggle;
+    } else if (path.section==1) {
+        cell.textLabel.text=path.row==0 ? @"底栏诊断" : @"宿主与版本";
+        cell.detailTextLabel.text=path.row==0 ? sgLastStatus : [NSString stringWithFormat:@"%@ / %@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
+        cell.detailTextLabel.numberOfLines=0;
+    } else {
+        cell.textLabel.text=path.row==0 ? @"复制兼容性报告" : @"恢复默认设置";
+        cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+        if (path.row==1) cell.textLabel.textColor=UIColor.systemRedColor;
+    }
+    return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
+    [tableView deselectRowAtIndexPath:path animated:YES];
+    if (path.section!=2) return;
+    if (path.row==0) {
+        UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@\n%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,sgLastStatus];
+        UIAlertController *notice=[UIAlertController alertControllerWithTitle:@"已复制" message:@"报告仅包含版本及兼容性状态。" preferredStyle:UIAlertControllerStyleAlert];
+        [notice addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:notice animated:YES completion:nil];
+    } else {
+        for (NSString *key in @[@"enabled",@"native",@"mini",@"inset",@"lift",@"radius",@"alpha"])
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
+        if (self.hostWindow) sgRefresh(self.hostWindow);
+        [tableView reloadData];
+    }
+}
+@end
+
 @interface SGDebug : NSObject
 @property(nonatomic,weak) UIWindow *window;
 @property(nonatomic,strong) UITapGestureRecognizer *picker;
@@ -505,8 +723,8 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     CGPoint p=[g locationInView:w];
     UIView *v=[w hitTest:p withEvent:nil];
     [w removeGestureRecognizer:g]; self.picker=nil;
-    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.3.0 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
-    for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
+    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | %@\n", SG_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
+    for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
     // Report the verified field resolution, never content or account information.
     UIView *bar = [w hitTest:p withEvent:nil];
     while (bar && !sgIsESTabBar(bar)) bar = bar.superview;
@@ -515,7 +733,10 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
           sgESTabField(bar,"backgroundView",UIView.class) ? @"yes" : @"no",
           sgESTabField(bar,"contentView",UIView.class) ? @"yes" : @"no",
           objc_getAssociatedObject(bar,&sgGlass) ? @"yes" : @"no"];
-        [s appendFormat:@"\nNative system tab bar: %@\n", objc_getAssociatedObject(bar,&sgProxyKey) ? @"active" : @"fallback"];
+        [s appendFormat:@"\nNative system tab bar: %@\n", objc_getAssociatedObject(bar,&sgStatusKey) ?: @"尚未识别"];
+        [s appendFormat:@"Mini player: %@\n",objc_getAssociatedObject(bar,&sgMiniStatusKey) ?: @"未启用"];
+        NSMutableArray<UIControl *> *items=[NSMutableArray array]; sgFindESTabControls(bar,items,0);
+        for (UIControl *item in items) [s appendFormat:@"control=%@ events=0x%lx selected=%d enabled=%d\n",NSStringFromClass(item.class),(unsigned long)item.allControlEvents,item.selected,item.enabled];
     }
     sgAppendPointCandidates(s, w, p);
     if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];
@@ -529,7 +750,17 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     if(g.state!=UIGestureRecognizerStateBegan) return;
     UIWindow *w=(UIWindow *)g.view; self.window=w;
     UIViewController *vc=sgPresenter(w); if(!vc || [vc isKindOfClass:UIAlertController.class]) return;
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"SodaGlass 调试" message:@"选择参数或点选目标。仅记录视图类型和几何信息。" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"SodaGlass" message:@"外观设置与兼容性诊断" preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"插件设置中心" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            UIViewController *presenter=sgPresenter(w);
+            if (!presenter || [presenter isKindOfClass:UIAlertController.class]) return;
+            SGSettingsController *settings=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+            settings.hostWindow=w;
+            UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:settings];
+            [presenter presentViewController:nav animated:YES completion:nil];
+        });
+    }]];
     [a addAction:[UIAlertAction actionWithTitle:sgEnabled()?@"关闭玻璃":@"开启玻璃" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [[NSUserDefaults standardUserDefaults] setBool:!sgEnabled() forKey:@"SodaGlass.enabled"]; sgRefresh(w); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"点选组件" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ if(self.picker) [w removeGestureRecognizer:self.picker]; self.picker=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pick:)]; self.picker.cancelsTouchesInView=YES; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if(self.picker) [w addGestureRecognizer:self.picker]; }); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"调整玻璃参数" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
@@ -541,8 +772,8 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
         [b addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
     }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"复制全部报告" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self copyReport:[self.reports componentsJoinedByString:@"\\n---\\n"]];}]];
-    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){for(NSString *key in @[@"enabled",@"inset",@"lift",@"radius",@"alpha"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"复制全部报告" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self copyReport:[self.reports componentsJoinedByString:@"\n---\n"]];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){for(NSString *key in @[@"enabled",@"native",@"mini",@"inset",@"lift",@"radius",@"alpha"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [vc presentViewController:a animated:YES completion:nil];
 }
@@ -571,7 +802,11 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
+        [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
+            for (UITabBar *bar in sgMiniBars.allObjects) sgUpdateMini(bar);
+        }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) { sgInstallESTab(); sgAttach(n.object); } }];
         for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
     });
 }
+
