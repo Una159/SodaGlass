@@ -5,7 +5,7 @@
 #import <math.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#define SG_VERSION @"0.4.1"
+#define SG_VERSION @"0.4.2"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -22,6 +22,7 @@ static void sgUpdateMini(UITabBar *bar);
 static void sgWatchMini(UITabBar *bar);
 static void sgRemoveMini(UIView *bar);
 static void sgRefresh(UIView *v);
+static void sgUpdateCenter(UITabBar *bar);
 
 static char sgOriginal, sgGlass;
 static IMP originalLayout, estLayout;
@@ -164,6 +165,11 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
 @property(nonatomic,weak) UITabBar *hostBar;
 @property(nonatomic,copy) NSArray<UIControl *> *hostControls;
 @property(nonatomic,copy) NSArray<UITabBarItem *> *hostItems;
+@property(nonatomic,strong) MPMediaItemArtwork *centerArtwork;
+@property(nonatomic,copy) NSString *centerTrackKey;
+@property(nonatomic,strong) UIImage *centerCover;
+@property(nonatomic,strong) UIImage *centerSymbol;
+@property(nonatomic,copy) NSString *centerSymbolName;
 @end
 static NSUInteger sgHostSelection(UITabBar *bar) {
     if (!bar.selectedItem) return NSNotFound;
@@ -194,6 +200,8 @@ static UIControlEvents sgHostEvent(UIControl *control) {
     NSUInteger selected = sgHostSelection(host);
     if (selected < self.items.count) self.selectedItem = self.items[selected];
     [host setNeedsLayout];
+    sgUpdateCenter(host);
+    sgUpdateMini(host);
 }
 @end
 static void sgFindESTabControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
@@ -350,14 +358,17 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     for (NSUInteger i=0;i<5;i++) {
         UITabBarItem *source = bar.items[i], *item = proxy.items[i];
         if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
-        if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
-        if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
+        if (i!=2) {
+            if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
+            if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
+        }
         if (!((item.badgeValue==source.badgeValue)||[item.badgeValue isEqual:source.badgeValue])) item.badgeValue=source.badgeValue;
         item.enabled=source.enabled;
     }
     NSUInteger selected=sgHostSelection(bar);
     if (selected < proxy.items.count && proxy.selectedItem != proxy.items[selected])
         proxy.selectedItem=proxy.items[selected];
+    sgUpdateCenter(bar);
     // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
     if (proxy.superview!=parent) [parent insertSubview:proxy aboveSubview:bar];
     CGRect frame=[bar convertRect:bar.bounds toView:parent];
@@ -381,8 +392,72 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
 }
+// Never use arbitrary Now Playing metadata as a song. Host can publish movie/ad
+// metadata to the same system API. Unknown media type is intentionally rejected.
+static BOOL sgConfirmedAudio(NSDictionary *info) {
+    NSNumber *type=info[MPNowPlayingInfoPropertyMediaType];
+    if (![type isKindOfClass:NSNumber.class] || type.integerValue!=MPNowPlayingInfoMediaTypeAudio) return NO;
+    NSNumber *itemType=info[MPMediaItemPropertyMediaType];
+    if ([itemType isKindOfClass:NSNumber.class] && !(itemType.unsignedIntegerValue & MPMediaTypeMusic)) return NO;
+    NSNumber *live=info[MPNowPlayingInfoPropertyIsLiveStream];
+    if ([live isKindOfClass:NSNumber.class] && live.boolValue) return NO;
+    id title=info[MPMediaItemPropertyTitle], artist=info[MPMediaItemPropertyArtist];
+    if (![title isKindOfClass:NSString.class] || ![title length] ||
+        ![artist isKindOfClass:NSString.class] || ![artist length]) return NO;
+    NSNumber *duration=info[MPMediaItemPropertyPlaybackDuration];
+    if (![duration isKindOfClass:NSNumber.class] || !isfinite(duration.doubleValue) || duration.doubleValue<=0) return NO;
+    return YES;
+}
+static UIImage *sgCenterCover(MPMediaItemArtwork *artwork) {
+    UIImage *original=[artwork imageWithSize:CGSizeMake(60,60)];
+    if (!original || original.size.width<=0 || original.size.height<=0) return nil;
+    UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(26,26)];
+    UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0,0,26,26) cornerRadius:5] addClip];
+        CGFloat scale=MAX(26/original.size.width,26/original.size.height);
+        CGSize size=CGSizeMake(original.size.width*scale,original.size.height*scale);
+        [original drawInRect:CGRectMake((26-size.width)/2,(26-size.height)/2,size.width,size.height)];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+static void sgUpdateCenter(UITabBar *bar) {
+    SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
+    if (!proxy || proxy.items.count!=5 || bar.items.count!=5) return;
+    UITabBarItem *item=proxy.items[2], *source=bar.items[2];
+    NSDictionary *info=MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+    BOOL audio=sgConfirmedAudio(info);
+    BOOL musicSelected=sgHostSelection(bar)==2;
+    UIImage *fallback=source.image ?: [UIImage systemImageNamed:@"music.note"];
+    UIImage *normal=fallback;
+    if (audio && !musicSelected) {
+        MPMediaItemArtwork *art=[info[MPMediaItemPropertyArtwork] isKindOfClass:MPMediaItemArtwork.class] ? info[MPMediaItemPropertyArtwork] : nil;
+        NSString *key=[NSString stringWithFormat:@"%@|%@",info[MPMediaItemPropertyTitle],info[MPMediaItemPropertyArtist]];
+        if (art!=proxy.centerArtwork || ![key isEqual:proxy.centerTrackKey]) {
+            proxy.centerArtwork=art; proxy.centerTrackKey=key;
+            proxy.centerCover=art ? sgCenterCover(art) : nil;
+        }
+        normal=proxy.centerCover ?: fallback;
+    } else {
+        proxy.centerArtwork=nil; proxy.centerTrackKey=nil; proxy.centerCover=nil;
+    }
+    UIImage *active=source.selectedImage ?: fallback;
+    NSNumber *rate=info[MPNowPlayingInfoPropertyPlaybackRate];
+    if (musicSelected && [rate isKindOfClass:NSNumber.class] && isfinite(rate.doubleValue)) {
+        // This is the host's visible playback indicator only; existing target-action
+        // still owns the center tap. Do not issue an independent media command.
+        NSString *name=rate.doubleValue>0.001 ? @"pause.fill" : @"play.fill";
+        if (![name isEqual:proxy.centerSymbolName]) {
+            proxy.centerSymbolName=name;
+            proxy.centerSymbol=[UIImage systemImageNamed:name];
+        }
+        active=proxy.centerSymbol ?: active;
+    }
+    if (![item.image isEqual:normal]) item.image=normal;
+    if (![item.selectedImage isEqual:active]) item.selectedImage=active;
+}
 // Opt-in accessory: public Now Playing metadata only, no playback or network hooks.
 static char sgMiniKey, sgMiniStatusKey;
+static NSString *sgLastMiniStatus=@"等待页面";
 static NSHashTable<UITabBar *> *sgMiniBars;
 @interface SGTrackAccessory : UIControl
 @property(nonatomic,weak) UITabBar *hostBar;
@@ -445,7 +520,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
 - (void)openMusic {
     UITabBar *bar=self.hostBar;
     SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
-    if (proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) return;
+    if (![objc_getAssociatedObject(bar,&sgProxyActive) boolValue] || proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) return;
     UIControl *center=proxy.hostControls[2];
     if (proxy.hostItems[2]!=bar.items[2] || !center.enabled || ![center isDescendantOfView:bar]) return;
     UIControlEvents event=sgHostEvent(center);
@@ -481,10 +556,10 @@ static void sgUpdateMini(UITabBar *bar) {
     UIView *parent=nil;
     CGRect frame=CGRectZero;
     if (!sgEnabled() || !sgOption(@"SodaGlass.mini",NO)) reason=@"已关闭";
-    else if (![objc_getAssociatedObject(bar,&sgProxyActive) boolValue] || !sgBarVisible(bar) || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) reason=@"当前页面不适用";
+    else if (![objc_getAssociatedObject(bar,&sgProxyActive) boolValue] || !sgBarVisible(bar) || (sgHostSelection(bar)!=0 && sgHostSelection(bar)!=4)) reason=@"仅发现及我的页面显示";
     else {
         info=MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
-        if (![info[MPMediaItemPropertyTitle] isKindOfClass:NSString.class] || ![info[MPMediaItemPropertyTitle] length]) reason=@"等待歌曲信息";
+        if (!sgConfirmedAudio(info)) reason=@"媒体不是已确认的音频歌曲或信息不完整";
         else {
             // Choose a containing ancestor, never a new UIWindow. Keep the card inside its hit-test bounds.
             for (UIView *v=bar.superview; v && v!=bar.window; v=v.superview) {
@@ -495,7 +570,8 @@ static void sgUpdateMini(UITabBar *bar) {
             if (!parent) reason=@"没有安全的布局空间";
         }
     }
-    objc_setAssociatedObject(bar,&sgMiniStatusKey,reason ?: @"悬浮歌曲卡片已显示",OBJC_ASSOCIATION_COPY_NONATOMIC);
+    sgLastMiniStatus=reason ?: @"悬浮歌曲卡片已显示";
+    objc_setAssociatedObject(bar,&sgMiniStatusKey,sgLastMiniStatus,OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (reason) { sgRemoveMini(bar); return; }
     SGTrackAccessory *card=objc_getAssociatedObject(bar,&sgMiniKey);
     if (!card) { card=[[SGTrackAccessory alloc] initWithFrame:frame]; card.hostBar=bar; objc_setAssociatedObject(bar,&sgMiniKey,card,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
@@ -724,7 +800,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0 ? 3 : section==1 ? 2 : 2; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"外观",@"运行状态",@"维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section==0) return @"原生底栏无法安全接管时自动回退。悬浮歌曲卡片是实验性功能，仅在非音乐页且取得系统播放信息时显示。";
+    if (section==0) return @"原生底栏无法安全接管时自动回退。悬浮歌曲卡片是实验性功能，仅在发现及我的页面取得明确音频元数据时显示。";
     if (section==1) return @"当前版本仅适配汽水音乐 22.0.0，不修改账户、音频或付费逻辑。";
     return @"恢复仅删除 SodaGlass 自身的偏好设置。";
 }
@@ -763,7 +839,8 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     [tableView deselectRowAtIndexPath:path animated:YES];
     if (path.section!=2) return;
     if (path.row==0) {
-        UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@\n%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,sgLastStatus];
+        UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@\n%@\n音乐元数据：%@\n歌曲卡片：%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,sgLastStatus,
+            sgConfirmedAudio(MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo) ? @"音频类型明确" : @"未知或非音频",sgLastMiniStatus];
         UIAlertController *notice=[UIAlertController alertControllerWithTitle:@"已复制" message:@"报告仅包含版本及兼容性状态。" preferredStyle:UIAlertControllerStyleAlert];
         [notice addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:notice animated:YES completion:nil];
@@ -848,6 +925,18 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 }
 @end
 static SGDebug *debugger;
+static IMP sgOriginalNowPlayingSetter;
+static void sgNowPlayingSetter(MPNowPlayingInfoCenter *center, SEL cmd, NSDictionary *info) {
+    ((void(*)(id,SEL,id))sgOriginalNowPlayingSetter)(center,cmd,info);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
+            UITabBar *bar=proxy.hostBar;
+            if (!bar || ![objc_getAssociatedObject(bar,&sgProxyActive) boolValue]) continue;
+            if (sgBarVisible(bar)) sgUpdateCenter(bar);
+            sgUpdateMini(bar);
+        }
+    });
+}
 static void sgAttach(UIWindow *w) {
     if (!w || objc_getAssociatedObject(w,&sgGesture)) return;
     UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc] initWithTarget:debugger action:@selector(menu:)];
@@ -871,6 +960,11 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
+        Method setter=class_getInstanceMethod(MPNowPlayingInfoCenter.class,@selector(setNowPlayingInfo:));
+        if (setter) {
+            sgOriginalNowPlayingSetter=method_getImplementation(setter);
+            class_replaceMethod(MPNowPlayingInfoCenter.class,@selector(setNowPlayingInfo:),(IMP)sgNowPlayingSetter,method_getTypeEncoding(setter));
+        }
         [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
             for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
                 UITabBar *bar=proxy.hostBar;
@@ -881,6 +975,7 @@ __attribute__((constructor)) static void sgInit(void) {
                 if ([objc_getAssociatedObject(bar,&sgProxyActive) boolValue] && sgBarVisible(bar)) {
                     NSString *problem=sgProxyProblem(proxy);
                     if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); }
+                    else sgUpdateCenter(bar);
                 }
             }
             for (UITabBar *bar in sgMiniBars.allObjects) sgUpdateMini(bar);
@@ -889,4 +984,5 @@ __attribute__((constructor)) static void sgInit(void) {
         for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
     });
 }
+
 
