@@ -13,7 +13,9 @@ static BOOL sgEnabled(void) {
     return !enabled || enabled.boolValue;
 }
 static BOOL sgIsESTabBar(UIView *view) {
-    return [NSStringFromClass(view.class) isEqualToString:@"ESTabBarController_swift.ESTabBar"] ||
+    NSString *name = NSStringFromClass(view.class);
+    return [name isEqualToString:@"ESTabBarController_swift.ESTabBar"] ||
+           [name isEqualToString:@"_TtC24ESTabBarController_swift8ESTabBar"] ||
            (estClass && [view isKindOfClass:estClass]);
 }
 // Keep weak view references: no ownership of host view trees.
@@ -75,6 +77,66 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
             sgClearColor(bar, view);
         }
     }
+}
+// These four object fields and contentView are verified in SchubertAppStore 22.0.0.
+static UIView *sgESTabField(UIView *bar, const char *name, Class expected) {
+    if (!estClass || ![bar isKindOfClass:estClass]) return nil;
+    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"]) return nil;
+    Ivar ivar = class_getInstanceVariable(estClass, name);
+    if (!ivar) return nil;
+    ptrdiff_t offset = ivar_getOffset(ivar);
+    if (offset < 0 || (size_t)offset + sizeof(id) > class_getInstanceSize(bar.class)) return nil;
+    id obj = object_getIvar(bar, ivar);
+    if (![obj isKindOfClass:expected] || ![obj isDescendantOfView:bar]) return nil;
+    return obj;
+}
+static UIView *sgDirectRoot(UIView *view, UIView *bar) {
+    if (!view || ![view isDescendantOfView:bar]) return nil;
+    while (view.superview && view.superview != bar) view = view.superview;
+    return view.superview == bar ? view : nil;
+}
+static void sgHideESTabBackdrop(UIView *bar, UIView *view, UIView *content) {
+    if (!view || view == content || [content isDescendantOfView:view] ||
+        [view isKindOfClass:UIControl.class] || view.hidden) return;
+    [sgViewMap(bar, &sgBackdropHidden) setObject:@NO forKey:view];
+    view.hidden = YES;
+}
+static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
+    UIView *bg = sgESTabField(bar, "backgroundView", UIView.class);
+    UIView *content = sgESTabField(bar, "contentView", UIView.class);
+    UIView *contentRoot = sgDirectRoot(content, bar);
+    UIView *bgRoot = sgDirectRoot(bg, bar);
+    if (!bg || !content || !contentRoot || !bgRoot || bg == content) return NO;
+    sgClearColor(bar, bar);
+    // Never hide a view that owns tab controls. Use named decorative fields only.
+    sgClearColor(bar, bg);
+    sgClearColor(bar, content);
+    sgHideESTabBackdrop(bar, bg, content);
+    sgHideESTabBackdrop(bar, sgESTabField(bar,"backgroundImageView", UIImageView.class), content);
+    sgHideESTabBackdrop(bar, sgESTabField(bar,"backgroundEffectView", UIVisualEffectView.class), content);
+    sgHideESTabBackdrop(bar, sgESTabField(bar,"shadowImageView", UIImageView.class), content);
+    // UIKit's separate full-width background can also cover the material.
+    for (UIView *child in [bar.subviews copy]) {
+        NSString *name = NSStringFromClass(child.class);
+        if (([name isEqualToString:@"_UIBarBackground"] || [name isEqualToString:@"_UITabBarBackgroundView"]) &&
+            sgMatchesBarGeometry(child,bar))
+            sgHideESTabBackdrop(bar,child,content);
+    }
+    // The glass stays directly behind the original content (above decorative siblings).
+    NSArray *children = bar.subviews;
+    NSUInteger gi = [children indexOfObjectIdenticalTo:glass];
+    NSUInteger ci = [children indexOfObjectIdenticalTo:contentRoot];
+    UIView *anchor = contentRoot;
+    for (UIView *child in children) {
+        if ([child isKindOfClass:UIControl.class] ||
+            [NSStringFromClass(child.class) containsString:@"ESTabBarItemContainer"]) {
+            NSUInteger index = [children indexOfObjectIdenticalTo:child];
+            if (index < ci) { ci = index; anchor = child; }
+        }
+    }
+    if (ci != NSNotFound && (gi == NSNotFound || gi + 1 != ci))
+        [bar insertSubview:glass belowSubview:anchor];
+    return YES;
 }
 static void sgRestore(UITabBar *bar) {
     NSArray *saved = objc_getAssociatedObject(bar, &sgOriginal);
@@ -153,7 +215,7 @@ static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
             [bar insertSubview:glass atIndex:0];
         }
         sgGeometry(bar, glass);
-        if (bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
+        if (!custom && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
     }
 }
 static void sgApplyESTabBar(UIView *bar) {
@@ -174,9 +236,10 @@ static void sgApplyESTabBar(UIView *bar) {
         }
         if (native) sgApplyUIKit((UITabBar *)bar, YES);
         else sgCustom(bar);
-        UIView *glass = objc_getAssociatedObject(bar, &sgGlass);
+        UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
         if (!glass) return;
-        sgSuppressBackdrops(bar, bar, glass);
+        BOOL exact = sgApplyExactESTabBackdrop(bar, glass);
+        if (!exact) sgSuppressBackdrops(bar, bar, glass);
         // Only the group observed in the device report, never the full-screen wrapper.
         UIView *group = bar.superview;
         for (NSUInteger i=0; group && i<3; i++,group=group.superview) {
@@ -186,7 +249,7 @@ static void sgApplyESTabBar(UIView *bar) {
                 sgSuppressBackdrops(bar, group, glass);
             break;
         }
-        if (bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
+        if (!exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
     } @finally {
         objc_setAssociatedObject(bar, &sgApplying, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -206,7 +269,8 @@ static void sgESTabLayout(UIView *bar, SEL cmd) {
 static void sgInstallESTab(void) {
     if (estClass) return;
     Class cls = NSClassFromString(@"ESTabBarController_swift.ESTabBar");
-    if (!cls || ![cls isSubclassOfClass:UIView.class]) return;
+    if (!cls) cls = objc_getClass("_TtC24ESTabBarController_swift8ESTabBar");
+    if (!cls || ![cls isSubclassOfClass:UITabBar.class]) return;
     Method m = class_getInstanceMethod(cls, @selector(layoutSubviews));
     if (!m) return;
     IMP imp = method_getImplementation(m);
@@ -290,8 +354,17 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     CGPoint p=[g locationInView:w];
     UIView *v=[w hitTest:p withEvent:nil];
     [w removeGestureRecognizer:g]; self.picker=nil;
-    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.1 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
+    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.2 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
     for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
+    // Report the verified field resolution, never content or account information.
+    UIView *bar = [w hitTest:p withEvent:nil];
+    while (bar && !sgIsESTabBar(bar)) bar = bar.superview;
+    if (bar) {
+        [s appendFormat:@"\nESTabBar exact fields: background=%@ content=%@ glass=%@\n",
+          sgESTabField(bar,"backgroundView",UIView.class) ? @"yes" : @"no",
+          sgESTabField(bar,"contentView",UIView.class) ? @"yes" : @"no",
+          objc_getAssociatedObject(bar,&sgGlass) ? @"yes" : @"no"];
+    }
     sgAppendPointCandidates(s, w, p);
     if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];
     [self.reports addObject:s];
