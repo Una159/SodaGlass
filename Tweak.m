@@ -5,7 +5,7 @@
 #import <math.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#define SG_VERSION @"0.4.2"
+#define SG_VERSION @"0.4.3"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -22,7 +22,6 @@ static void sgUpdateMini(UITabBar *bar);
 static void sgWatchMini(UITabBar *bar);
 static void sgRemoveMini(UIView *bar);
 static void sgRefresh(UIView *v);
-static void sgUpdateCenter(UITabBar *bar);
 
 static char sgOriginal, sgGlass;
 static IMP originalLayout, estLayout;
@@ -165,11 +164,6 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
 @property(nonatomic,weak) UITabBar *hostBar;
 @property(nonatomic,copy) NSArray<UIControl *> *hostControls;
 @property(nonatomic,copy) NSArray<UITabBarItem *> *hostItems;
-@property(nonatomic,strong) MPMediaItemArtwork *centerArtwork;
-@property(nonatomic,copy) NSString *centerTrackKey;
-@property(nonatomic,strong) UIImage *centerCover;
-@property(nonatomic,strong) UIImage *centerSymbol;
-@property(nonatomic,copy) NSString *centerSymbolName;
 @end
 static NSUInteger sgHostSelection(UITabBar *bar) {
     if (!bar.selectedItem) return NSNotFound;
@@ -200,8 +194,6 @@ static UIControlEvents sgHostEvent(UIControl *control) {
     NSUInteger selected = sgHostSelection(host);
     if (selected < self.items.count) self.selectedItem = self.items[selected];
     [host setNeedsLayout];
-    sgUpdateCenter(host);
-    sgUpdateMini(host);
 }
 @end
 static void sgFindESTabControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
@@ -321,7 +313,9 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         lastX=CGRectGetMidX(r);
     }
     SGNativeProxyBar *proxy = objc_getAssociatedObject(bar,&sgProxyKey);
+    BOOL needsValidation = ![objc_getAssociatedObject(bar,&sgProxyActive) boolValue];
     if (!proxy) {
+        needsValidation=YES;
         proxy = [[SGNativeProxyBar alloc] initWithFrame:[bar convertRect:bar.bounds toView:parent]];
         proxy.hostBar = bar;
         proxy.delegate = proxy;
@@ -335,6 +329,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         [parent insertSubview:proxy aboveSubview:bar];
     }
     if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,bar.items)) {
+        needsValidation=YES;
         // Restore the old controls before binding replacements.
         NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
         for (UIView *view in saved.keyEnumerator) if (view.hidden) view.hidden = [[saved objectForKey:view] boolValue];
@@ -358,26 +353,25 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     for (NSUInteger i=0;i<5;i++) {
         UITabBarItem *source = bar.items[i], *item = proxy.items[i];
         if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
-        if (i!=2) {
-            if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
-            if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
-        }
+        if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
+        if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
         if (!((item.badgeValue==source.badgeValue)||[item.badgeValue isEqual:source.badgeValue])) item.badgeValue=source.badgeValue;
-        item.enabled=source.enabled;
+        if (item.enabled!=source.enabled) item.enabled=source.enabled;
     }
     NSUInteger selected=sgHostSelection(bar);
     if (selected < proxy.items.count && proxy.selectedItem != proxy.items[selected])
         proxy.selectedItem=proxy.items[selected];
-    sgUpdateCenter(bar);
     // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
-    if (proxy.superview!=parent) [parent insertSubview:proxy aboveSubview:bar];
+    if (proxy.superview!=parent) { needsValidation=YES; [parent insertSubview:proxy aboveSubview:bar]; }
     CGRect frame=[bar convertRect:bar.bounds toView:parent];
-    if (!CGRectEqualToRect(proxy.frame,frame)) proxy.frame=frame;
+    if (!CGRectEqualToRect(proxy.frame,frame)) { needsValidation=YES; proxy.frame=frame; }
     if ([parent.subviews indexOfObjectIdenticalTo:proxy]<[parent.subviews indexOfObjectIdenticalTo:bar])
         [parent insertSubview:proxy aboveSubview:bar];
-    [proxy setNeedsLayout]; [proxy layoutIfNeeded];
-    NSString *problem=sgProxyProblem(proxy);
-    if (problem) return sgProxyFail(bar,problem);
+    if (needsValidation) {
+        [proxy setNeedsLayout]; [proxy layoutIfNeeded];
+        NSString *problem=sgProxyProblem(proxy);
+        if (problem) return sgProxyFail(bar,problem);
+    }
     objc_setAssociatedObject(bar,&sgProxyActive,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for (UIControl *control in controls) sgProxyHide(bar,control);
     for (UIView *child in [bar.subviews copy]) {
@@ -386,78 +380,14 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
             sgProxyHide(bar,child);
     }
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
-    glass.hidden=YES;
+    if (!glass.hidden) glass.hidden=YES;
     sgStatus(bar,@"原生 UIKit 底栏：5/5 标签及触摸路由通过检查");
     sgWatchMini(bar);
     if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
 }
-// Never use arbitrary Now Playing metadata as a song. Host can publish movie/ad
-// metadata to the same system API. Unknown media type is intentionally rejected.
-static BOOL sgConfirmedAudio(NSDictionary *info) {
-    NSNumber *type=info[MPNowPlayingInfoPropertyMediaType];
-    if (![type isKindOfClass:NSNumber.class] || type.integerValue!=MPNowPlayingInfoMediaTypeAudio) return NO;
-    NSNumber *itemType=info[MPMediaItemPropertyMediaType];
-    if ([itemType isKindOfClass:NSNumber.class] && !(itemType.unsignedIntegerValue & MPMediaTypeMusic)) return NO;
-    NSNumber *live=info[MPNowPlayingInfoPropertyIsLiveStream];
-    if ([live isKindOfClass:NSNumber.class] && live.boolValue) return NO;
-    id title=info[MPMediaItemPropertyTitle], artist=info[MPMediaItemPropertyArtist];
-    if (![title isKindOfClass:NSString.class] || ![title length] ||
-        ![artist isKindOfClass:NSString.class] || ![artist length]) return NO;
-    NSNumber *duration=info[MPMediaItemPropertyPlaybackDuration];
-    if (![duration isKindOfClass:NSNumber.class] || !isfinite(duration.doubleValue) || duration.doubleValue<=0) return NO;
-    return YES;
-}
-static UIImage *sgCenterCover(MPMediaItemArtwork *artwork) {
-    UIImage *original=[artwork imageWithSize:CGSizeMake(60,60)];
-    if (!original || original.size.width<=0 || original.size.height<=0) return nil;
-    UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(26,26)];
-    UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0,0,26,26) cornerRadius:5] addClip];
-        CGFloat scale=MAX(26/original.size.width,26/original.size.height);
-        CGSize size=CGSizeMake(original.size.width*scale,original.size.height*scale);
-        [original drawInRect:CGRectMake((26-size.width)/2,(26-size.height)/2,size.width,size.height)];
-    }];
-    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
-}
-static void sgUpdateCenter(UITabBar *bar) {
-    SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
-    if (!proxy || proxy.items.count!=5 || bar.items.count!=5) return;
-    UITabBarItem *item=proxy.items[2], *source=bar.items[2];
-    NSDictionary *info=MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
-    BOOL audio=sgConfirmedAudio(info);
-    BOOL musicSelected=sgHostSelection(bar)==2;
-    UIImage *fallback=source.image ?: [UIImage systemImageNamed:@"music.note"];
-    UIImage *normal=fallback;
-    if (audio && !musicSelected) {
-        MPMediaItemArtwork *art=[info[MPMediaItemPropertyArtwork] isKindOfClass:MPMediaItemArtwork.class] ? info[MPMediaItemPropertyArtwork] : nil;
-        NSString *key=[NSString stringWithFormat:@"%@|%@",info[MPMediaItemPropertyTitle],info[MPMediaItemPropertyArtist]];
-        if (art!=proxy.centerArtwork || ![key isEqual:proxy.centerTrackKey]) {
-            proxy.centerArtwork=art; proxy.centerTrackKey=key;
-            proxy.centerCover=art ? sgCenterCover(art) : nil;
-        }
-        normal=proxy.centerCover ?: fallback;
-    } else {
-        proxy.centerArtwork=nil; proxy.centerTrackKey=nil; proxy.centerCover=nil;
-    }
-    UIImage *active=source.selectedImage ?: fallback;
-    NSNumber *rate=info[MPNowPlayingInfoPropertyPlaybackRate];
-    if (musicSelected && [rate isKindOfClass:NSNumber.class] && isfinite(rate.doubleValue)) {
-        // This is the host's visible playback indicator only; existing target-action
-        // still owns the center tap. Do not issue an independent media command.
-        NSString *name=rate.doubleValue>0.001 ? @"pause.fill" : @"play.fill";
-        if (![name isEqual:proxy.centerSymbolName]) {
-            proxy.centerSymbolName=name;
-            proxy.centerSymbol=[UIImage systemImageNamed:name];
-        }
-        active=proxy.centerSymbol ?: active;
-    }
-    if (![item.image isEqual:normal]) item.image=normal;
-    if (![item.selectedImage isEqual:active]) item.selectedImage=active;
-}
 // Opt-in accessory: public Now Playing metadata only, no playback or network hooks.
 static char sgMiniKey, sgMiniStatusKey;
-static NSString *sgLastMiniStatus=@"等待页面";
 static NSHashTable<UITabBar *> *sgMiniBars;
 @interface SGTrackAccessory : UIControl
 @property(nonatomic,weak) UITabBar *hostBar;
@@ -520,7 +450,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
 - (void)openMusic {
     UITabBar *bar=self.hostBar;
     SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
-    if (![objc_getAssociatedObject(bar,&sgProxyActive) boolValue] || proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) return;
+    if (proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) return;
     UIControl *center=proxy.hostControls[2];
     if (proxy.hostItems[2]!=bar.items[2] || !center.enabled || ![center isDescendantOfView:bar]) return;
     UIControlEvents event=sgHostEvent(center);
@@ -551,33 +481,8 @@ static void sgWatchMini(UITabBar *bar) {
     }
 }
 static void sgUpdateMini(UITabBar *bar) {
-    NSString *reason=nil;
-    NSDictionary *info=nil;
-    UIView *parent=nil;
-    CGRect frame=CGRectZero;
-    if (!sgEnabled() || !sgOption(@"SodaGlass.mini",NO)) reason=@"已关闭";
-    else if (![objc_getAssociatedObject(bar,&sgProxyActive) boolValue] || !sgBarVisible(bar) || (sgHostSelection(bar)!=0 && sgHostSelection(bar)!=4)) reason=@"仅发现及我的页面显示";
-    else {
-        info=MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
-        if (!sgConfirmedAudio(info)) reason=@"媒体不是已确认的音频歌曲或信息不完整";
-        else {
-            // Choose a containing ancestor, never a new UIWindow. Keep the card inside its hit-test bounds.
-            for (UIView *v=bar.superview; v && v!=bar.window; v=v.superview) {
-                CGRect r=[bar convertRect:bar.bounds toView:v];
-                CGRect candidate=CGRectMake(CGRectGetMinX(r)+18,CGRectGetMinY(r)-61,CGRectGetWidth(r)-36,53);
-                if (candidate.size.width>=220 && CGRectContainsRect(v.bounds,candidate)) { parent=v; frame=candidate; break; }
-            }
-            if (!parent) reason=@"没有安全的布局空间";
-        }
-    }
-    sgLastMiniStatus=reason ?: @"悬浮歌曲卡片已显示";
-    objc_setAssociatedObject(bar,&sgMiniStatusKey,sgLastMiniStatus,OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (reason) { sgRemoveMini(bar); return; }
-    SGTrackAccessory *card=objc_getAssociatedObject(bar,&sgMiniKey);
-    if (!card) { card=[[SGTrackAccessory alloc] initWithFrame:frame]; card.hostBar=bar; objc_setAssociatedObject(bar,&sgMiniKey,card,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-    if (card.superview!=parent) [parent addSubview:card];
-    if (!CGRectEqualToRect(frame,card.frame)) card.frame=frame;
-    [card applyInfo:info];
+    objc_setAssociatedObject(bar,&sgMiniStatusKey,@"稳定性版本暂停",OBJC_ASSOCIATION_COPY_NONATOMIC);
+    sgRemoveMini(bar);
 }
 static void sgRestore(UITabBar *bar) {
     sgRestoreProxy(bar);
@@ -800,7 +705,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0 ? 3 : section==1 ? 2 : 2; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"外观",@"运行状态",@"维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section==0) return @"原生底栏无法安全接管时自动回退。悬浮歌曲卡片是实验性功能，仅在发现及我的页面取得明确音频元数据时显示。";
+    if (section==0) return @"原生底栏无法安全接管时自动回退。稳定性版本暂停歌曲卡片和播放信息同步。";
     if (section==1) return @"当前版本仅适配汽水音乐 22.0.0，不修改账户、音频或付费逻辑。";
     return @"恢复仅删除 SodaGlass 自身的偏好设置。";
 }
@@ -816,12 +721,12 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
     if (path.section==0) {
         NSArray *titles=@[@"启用 SodaGlass",@"原生悬浮底栏",@"悬浮歌曲卡片"];
-        NSArray *subtitles=@[@"全局外观开关",@"系统 UIKit 负责选中效果",@"实验 · 点击进入音乐页"];
+        NSArray *subtitles=@[@"全局外观开关",@"系统 UIKit 负责选中效果",@"暂时停用 · 稳定性修复"];
         NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.native",@"SodaGlass.mini"];
         cell.textLabel.text=titles[path.row]; cell.detailTextLabel.text=subtitles[path.row];
         UISwitch *toggle=[UISwitch new]; toggle.tag=path.row;
-        toggle.on=sgOption(keys[path.row],path.row!=2);
-        toggle.enabled=path.row==0 || sgEnabled();
+        toggle.on=path.row==2 ? NO : sgOption(keys[path.row],YES);
+        toggle.enabled=path.row!=2 && (path.row==0 || sgEnabled());
         [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=toggle;
     } else if (path.section==1) {
@@ -839,8 +744,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     [tableView deselectRowAtIndexPath:path animated:YES];
     if (path.section!=2) return;
     if (path.row==0) {
-        UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@\n%@\n音乐元数据：%@\n歌曲卡片：%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,sgLastStatus,
-            sgConfirmedAudio(MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo) ? @"音频类型明确" : @"未知或非音频",sgLastMiniStatus];
+        UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@\n%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,sgLastStatus];
         UIAlertController *notice=[UIAlertController alertControllerWithTitle:@"已复制" message:@"报告仅包含版本及兼容性状态。" preferredStyle:UIAlertControllerStyleAlert];
         [notice addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:notice animated:YES completion:nil];
@@ -925,18 +829,6 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 }
 @end
 static SGDebug *debugger;
-static IMP sgOriginalNowPlayingSetter;
-static void sgNowPlayingSetter(MPNowPlayingInfoCenter *center, SEL cmd, NSDictionary *info) {
-    ((void(*)(id,SEL,id))sgOriginalNowPlayingSetter)(center,cmd,info);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
-            UITabBar *bar=proxy.hostBar;
-            if (!bar || ![objc_getAssociatedObject(bar,&sgProxyActive) boolValue]) continue;
-            if (sgBarVisible(bar)) sgUpdateCenter(bar);
-            sgUpdateMini(bar);
-        }
-    });
-}
 static void sgAttach(UIWindow *w) {
     if (!w || objc_getAssociatedObject(w,&sgGesture)) return;
     UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc] initWithTarget:debugger action:@selector(menu:)];
@@ -960,11 +852,6 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
-        Method setter=class_getInstanceMethod(MPNowPlayingInfoCenter.class,@selector(setNowPlayingInfo:));
-        if (setter) {
-            sgOriginalNowPlayingSetter=method_getImplementation(setter);
-            class_replaceMethod(MPNowPlayingInfoCenter.class,@selector(setNowPlayingInfo:),(IMP)sgNowPlayingSetter,method_getTypeEncoding(setter));
-        }
         [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
             for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
                 UITabBar *bar=proxy.hostBar;
@@ -975,14 +862,12 @@ __attribute__((constructor)) static void sgInit(void) {
                 if ([objc_getAssociatedObject(bar,&sgProxyActive) boolValue] && sgBarVisible(bar)) {
                     NSString *problem=sgProxyProblem(proxy);
                     if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); }
-                    else sgUpdateCenter(bar);
                 }
             }
-            for (UITabBar *bar in sgMiniBars.allObjects) sgUpdateMini(bar);
+            // No periodic media metadata accesses in the stability build.
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) { sgInstallESTab(); sgAttach(n.object); } }];
         for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
     });
 }
-
 
