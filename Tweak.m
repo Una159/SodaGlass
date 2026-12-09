@@ -4,6 +4,7 @@
 
 static char sgOriginal, sgGlass;
 static IMP originalLayout;
+static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:key]; return n ? MIN(hi, MAX(lo, n.doubleValue)) : fallback; }
 static BOOL sgEnabled(void) {
     NSNumber *enabled = [[NSUserDefaults standardUserDefaults] objectForKey:@"SodaGlass.enabled"];
     return !enabled || enabled.boolValue;
@@ -41,12 +42,86 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
             objc_setAssociatedObject(bar, &sgGlass, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [bar insertSubview:glass atIndex:0];
         }
-        glass.frame = CGRectInset(bar.bounds, 12, 3);
+        CGFloat h = MAX(32, bar.bounds.size.height - bar.safeAreaInsets.bottom);
+        CGFloat inset = sgParam(@"SodaGlass.inset", 12, 0, 30);
+        CGFloat lift = sgParam(@"SodaGlass.lift", 4, 0, 12);
+        glass.frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
+        glass.layer.cornerRadius = sgParam(@"SodaGlass.radius", 24, 10, 36);
+        glass.alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
         [bar sendSubviewToBack:glass];
     }
+}
+static char sgGesture;
+static void sgRefresh(UIView *v) {
+    if ([v isKindOfClass:UITabBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
+    for (UIView *child in [v.subviews copy]) sgRefresh(child);
+}
+static UIViewController *sgPresenter(UIWindow *w) {
+    UIViewController *vc=w.rootViewController;
+    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc=vc.presentedViewController;
+    return vc;
+}
+@interface SGDebug : NSObject
+@property(nonatomic,weak) UIWindow *window;
+@property(nonatomic,strong) UITapGestureRecognizer *picker;
+@property(nonatomic,strong) NSMutableArray<NSString *> *reports;
+@end
+@implementation SGDebug
+- (instancetype)init { if ((self=[super init])) _reports=[NSMutableArray new]; return self; }
+- (void)copyReport:(NSString *)report { UIPasteboard.generalPasteboard.string=report; }
+- (void)pick:(UITapGestureRecognizer *)g {
+    UIWindow *w=self.window;
+    CGPoint p=[g locationInView:w];
+    UIView *v=[w hitTest:p withEvent:nil];
+    [w removeGestureRecognizer:g]; self.picker=nil;
+    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass 0.2.0 | %@ | %@\\n", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
+    for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
+    if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];
+    [self.reports addObject:s];
+    [self copyReport:s];
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"点选报告已复制" message:s preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"完成" style:UIAlertActionStyleCancel handler:nil]];
+    [sgPresenter(w) presentViewController:a animated:YES completion:nil];
+}
+- (void)menu:(UILongPressGestureRecognizer *)g {
+    if(g.state!=UIGestureRecognizerStateBegan) return;
+    UIWindow *w=(UIWindow *)g.view; self.window=w;
+    UIViewController *vc=sgPresenter(w); if(!vc || [vc isKindOfClass:UIAlertController.class]) return;
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"SodaGlass 调试" message:@"选择参数或点选目标。仅记录视图类型和几何信息。" preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:sgEnabled()?@"关闭玻璃":@"开启玻璃" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [[NSUserDefaults standardUserDefaults] setBool:!sgEnabled() forKey:@"SodaGlass.enabled"]; sgRefresh(w); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"点选组件" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ if(self.picker) [w removeGestureRecognizer:self.picker]; self.picker=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pick:)]; self.picker.cancelsTouchesInView=YES; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if(self.picker) [w addGestureRecognizer:self.picker]; }); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"调整玻璃参数" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+        UIAlertController *b=[UIAlertController alertControllerWithTitle:@"玻璃参数" message:@"边距 / 底部留白 / 圆角 / 不透明度" preferredStyle:UIAlertControllerStyleAlert];
+        NSArray *keys=@[@"SodaGlass.inset",@"SodaGlass.lift",@"SodaGlass.radius",@"SodaGlass.alpha"];
+        NSArray *defaults=@[@12,@4,@24,@1];
+        for(NSUInteger i=0;i<keys.count;i++) [b addTextFieldWithConfigurationHandler:^(UITextField *f){f.keyboardType=UIKeyboardTypeDecimalPad; NSNumber *value=[[NSUserDefaults standardUserDefaults] objectForKey:keys[i]] ?: defaults[i]; f.text=value.stringValue;}];
+        [b addAction:[UIAlertAction actionWithTitle:@"应用" style:UIAlertActionStyleDefault handler:^(UIAlertAction *y){for(NSUInteger i=0;i<keys.count;i++) [[NSUserDefaults standardUserDefaults] setDouble:b.textFields[i].text.doubleValue forKey:keys[i]]; sgRefresh(w); }]];
+        [b addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"复制全部报告" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self copyReport:[self.reports componentsJoinedByString:@"\\n---\\n"]];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){for(NSString *key in @[@"enabled",@"inset",@"lift",@"radius",@"alpha"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [vc presentViewController:a animated:YES completion:nil];
+}
+@end
+static SGDebug *debugger;
+static void sgAttach(UIWindow *w) {
+    if (!w || objc_getAssociatedObject(w,&sgGesture)) return;
+    UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc] initWithTarget:debugger action:@selector(menu:)];
+    g.numberOfTouchesRequired=2; g.minimumPressDuration=0.8; g.cancelsTouchesInView=NO;
+    [w addGestureRecognizer:g]; objc_setAssociatedObject(w,&sgGesture,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 __attribute__((constructor)) static void sgInit(void) {
     if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.soda.music"]) return;
     Method m = class_getInstanceMethod(UITabBar.class, @selector(layoutSubviews));
-    if (m) originalLayout = method_setImplementation(m, (IMP)sgLayout);
+    if (m) {
+        originalLayout=method_getImplementation(m);
+        class_replaceMethod(UITabBar.class,@selector(layoutSubviews),(IMP)sgLayout,method_getTypeEncoding(m));
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        debugger=[SGDebug new];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) sgAttach(n.object); }];
+        for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
+    });
 }
