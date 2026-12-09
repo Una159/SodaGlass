@@ -18,6 +18,50 @@ static void sgRestore(UITabBar *bar) {
     objc_setAssociatedObject(bar, &sgGlass, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(bar, &sgOriginal, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
+        CGFloat h = MAX(32, bar.bounds.size.height - bar.safeAreaInsets.bottom);
+        CGFloat inset = sgParam(@"SodaGlass.inset", 12, 0, 30);
+        CGFloat lift = sgParam(@"SodaGlass.lift", 4, 0, 12);
+        glass.frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
+        glass.layer.cornerRadius = sgParam(@"SodaGlass.radius", 24, 10, 36);
+        glass.alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
+}
+static IMP lunaLayout;
+static char lunaTarget;
+static void sgCustom(UIView *bar) {
+    UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
+    if (!sgEnabled() || !bar.window) {
+        [glass removeFromSuperview];
+        objc_setAssociatedObject(bar, &sgGlass, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (!glass) {
+        Class cls = NSClassFromString(@"UIGlassEffect");
+        SEL make = NSSelectorFromString(@"effectWithStyle:");
+        if (![cls respondsToSelector:make]) return;
+        UIVisualEffect *effect = ((id (*)(id,SEL,NSInteger))objc_msgSend)(cls,make,0);
+        if (!effect) return;
+        glass = [[UIVisualEffectView alloc] initWithEffect:effect];
+        glass.userInteractionEnabled = NO;
+        glass.accessibilityElementsHidden = YES;
+        glass.clipsToBounds = YES;
+        objc_setAssociatedObject(bar,&sgGlass,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [bar insertSubview:glass atIndex:0];
+    }
+    sgGeometry(bar,glass);
+}
+static void sgLunaLayout(UIViewController *controller, SEL cmd) {
+    ((void (*)(id,SEL))lunaLayout)(controller,cmd);
+    SEL getter = NSSelectorFromString(@"tabbarView");
+    if (![controller respondsToSelector:getter]) return;
+    UIView *bar = ((id (*)(id,SEL))objc_msgSend)(controller,getter);
+    if (![bar isKindOfClass:UIView.class] || [bar isKindOfClass:UITabBar.class]) return;
+    if (bar.bounds.size.height < 30 || bar.bounds.size.height > 150 || !bar.window) return;
+    CGRect rect = [bar convertRect:bar.bounds toView:bar.window];
+    if (CGRectGetMaxY(rect) < CGRectGetMaxY(bar.window.bounds)-100 || rect.size.width < bar.window.bounds.size.width*0.65) return;
+    objc_setAssociatedObject(bar,&lunaTarget,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    sgCustom(bar);
+}
 static void sgLayout(UITabBar *bar, SEL cmd) {
     ((void (*)(id,SEL))originalLayout)(bar, cmd);
     if (!sgEnabled() || !bar.window || bar.items.count < 2) { sgRestore(bar); return; }
@@ -42,17 +86,13 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
             objc_setAssociatedObject(bar, &sgGlass, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [bar insertSubview:glass atIndex:0];
         }
-        CGFloat h = MAX(32, bar.bounds.size.height - bar.safeAreaInsets.bottom);
-        CGFloat inset = sgParam(@"SodaGlass.inset", 12, 0, 30);
-        CGFloat lift = sgParam(@"SodaGlass.lift", 4, 0, 12);
-        glass.frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
-        glass.layer.cornerRadius = sgParam(@"SodaGlass.radius", 24, 10, 36);
-        glass.alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
+        sgGeometry(bar, glass);
         [bar sendSubviewToBack:glass];
     }
 }
 static char sgGesture;
 static void sgRefresh(UIView *v) {
+    if (objc_getAssociatedObject(v,&lunaTarget)) sgCustom(v);
     if ([v isKindOfClass:UITabBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
 }
@@ -120,6 +160,13 @@ __attribute__((constructor)) static void sgInit(void) {
         class_replaceMethod(UITabBar.class,@selector(layoutSubviews),(IMP)sgLayout,method_getTypeEncoding(m));
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+        Class container=NSClassFromString(@"LunaTabBarContainerController");
+        SEL layout=@selector(viewDidLayoutSubviews);
+        Method method=container ? class_getInstanceMethod(container,layout) : NULL;
+        if (method) {
+            lunaLayout=method_getImplementation(method);
+            class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
+        }
         debugger=[SGDebug new];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) sgAttach(n.object); }];
         for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
