@@ -1,0 +1,9 @@
+TARGET := iphone:clang:latest:15.0
+ARCHS = arm64
+THEOS_PACKAGE_SCHEME = rootless
+include $(THEOS)/makefiles/common.mk
+TWEAK_NAME = SodaGlass
+SodaGlass_FILES = Tweak.m
+SodaGlass_CFLAGS = -fobjc-arc
+SodaGlass_FRAMEWORKS = UIKit Foundation
+include $(THEOS_MAKE_PATH)/tweak.mk

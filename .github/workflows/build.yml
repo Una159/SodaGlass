@@ -1,0 +1,37 @@
+name: Build SodaGlass
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Theos
+        run: |
+          brew install ldid dpkg
+          git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+      - name: Build package
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          make package FINALPACKAGE=1
+      - name: Verify artifacts
+        run: |
+          mkdir -p dist
+          cp packages/*.deb dist/
+          find .theos -type f -name SodaGlass.dylib -exec cp {} dist/ \;
+          test -s dist/SodaGlass.dylib
+          file dist/SodaGlass.dylib
+          for f in dist/*.deb; do dpkg-deb -I "$f"; done
+          shasum -a 256 dist/*.deb dist/*.dylib > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SodaGlass-build
+          path: dist/
+          if-no-files-found: error
