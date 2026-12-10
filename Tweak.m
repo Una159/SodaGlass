@@ -5,7 +5,7 @@
 #import <math.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#define SG_VERSION @"0.5.0"
+#define SG_VERSION @"0.5.1"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -815,13 +815,76 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 }
 @end
 
+
+/* Read-only snapshots: only UIKit class names, geometry and presentation state. */
+static NSString *sgDiagNode(UIView *v, UIWindow *w) {
+    UIColor *bg=v.backgroundColor;
+    CGFloat a=bg ? CGColorGetAlpha(bg.CGColor) : 0;
+    return [NSString stringWithFormat:@"%@ %@ h=%d a=%.2f bg=%.2f opaque=%d clip=%d z=%.1f layerH=%d layerA=%.2f children=%lu",
+        NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),v.hidden,v.alpha,a,v.opaque,v.clipsToBounds,v.layer.zPosition,v.layer.hidden,v.layer.opacity,(unsigned long)v.subviews.count];
+}
+static void sgDiagScan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *out, NSUInteger depth, NSUInteger *budget) {
+    if (!*budget || depth>32 || out.count>=24) return;
+    --*budget;
+    CGRect r=[v convertRect:v.bounds toView:w];
+    NSString *n=NSStringFromClass(v.class).lowercaseString;
+    BOOL named=sgIsESTabBar(v) || [v isKindOfClass:UITabBar.class] || [n containsString:@"tabbar"] || [n containsString:@"bottomtab"] || objc_getAssociatedObject(v,&lunaTarget);
+    BOOL bottom=r.size.width>=w.bounds.size.width*0.65 && r.size.height>=25 && r.size.height<=160 && CGRectGetMaxY(r)>=CGRectGetMaxY(w.bounds)-120 && CGRectGetMinY(r)<CGRectGetMaxY(w.bounds);
+    if (named || (bottom && !v.hidden && v.alpha>0.01)) [out addObject:v];
+    for (UIView *child in v.subviews) sgDiagScan(child,w,out,depth+1,budget);
+}
+static NSString *sgDiagSnapshot(UIWindow *w) {
+    if (!w) return @"无窗口";
+    NSMutableString *s=[NSMutableString stringWithFormat:@"window=%@ enabled=%d proxy=%d glassAPI=%d\n",NSStringFromCGRect(w.bounds),sgEnabled(),sgOption(@"SodaGlass.experimentalProxy",NO),[NSClassFromString(@"UIGlassEffect") respondsToSelector:NSSelectorFromString(@"effectWithStyle:")]];
+    NSMutableArray *nodes=[NSMutableArray array]; NSUInteger budget=4500;
+    sgDiagScan(w,w,nodes,0,&budget);
+    [s appendFormat:@"candidates=%lu scanRemaining=%lu\n",(unsigned long)nodes.count,(unsigned long)budget];
+    for (UIView *v in nodes) {
+        [s appendFormat:@"\nHOST %@\n",sgDiagNode(v,w)];
+        UIView *glass=objc_getAssociatedObject(v,&sgGlass);
+        [s appendFormat:@"status=%@ visible=%d pending=%d glass=%@\n",objc_getAssociatedObject(v,&sgStatusKey) ?: @"未命中",sgVisibleIn(v,w),[objc_getAssociatedObject(v,&sgPendingLayout) boolValue],glass ? sgDiagNode(glass,w) : @"nil"];
+        if ([glass isKindOfClass:UIVisualEffectView.class]) [s appendFormat:@"effect=%@\n",NSStringFromClass(((UIVisualEffectView *)glass).effect.class)];
+        if (sgIsESTabBar(v)) {
+            NSMutableArray *items=[NSMutableArray array]; sgFindESTabControls(v,items,0);
+            [s appendFormat:@"fields bg=%d content=%d controls=%lu selected=%lu\n",sgESTabField(v,"backgroundView",UIView.class)!=nil,sgESTabField(v,"contentView",UIView.class)!=nil,(unsigned long)items.count,(unsigned long)([v isKindOfClass:UITabBar.class]?sgHostSelection((UITabBar *)v):NSNotFound)];
+        }
+        NSUInteger count=0;
+        for (UIView *child in v.subviews) { if (count++>=16) break; [s appendFormat:@" child %@\n",sgDiagNode(child,w)]; }
+        UIView *p=v;
+        for (NSUInteger i=0;i<4 && p.superview;i++,p=p.superview) {
+            UIView *parent=p.superview;
+            [s appendFormat:@" parent %@\n",sgDiagNode(parent,w)];
+            NSArray *siblings=parent.subviews; NSUInteger pos=[siblings indexOfObjectIdenticalTo:p];
+            NSUInteger shown=0;
+            for (NSUInteger j=0;j<siblings.count && shown<10;j++) {
+                UIView *sib=siblings[j]; if (sib==p) continue;
+                CGRect overlap=CGRectIntersection([sib convertRect:sib.bounds toView:w],[v convertRect:v.bounds toView:w]);
+                if (CGRectIsEmpty(overlap) || CGRectIsNull(overlap)) continue;
+                shown++; [s appendFormat:@" sibling %@ %@\n",j>pos?@"ABOVE":@"below",sgDiagNode(sib,w)];
+            }
+        }
+    }
+    return s;
+}
 @interface SGDebug : NSObject
 @property(nonatomic,weak) UIWindow *window;
 @property(nonatomic,strong) UITapGestureRecognizer *picker;
 @property(nonatomic,strong) NSMutableArray<NSString *> *reports;
+@property(nonatomic,strong) NSMutableArray<NSString *> *snapshots;
+@property(nonatomic,copy) NSString *lastSnapshot;
+@property(nonatomic,weak) UIWindow *recordWindow;
+@property(nonatomic,assign) BOOL recording;
 @end
 @implementation SGDebug
-- (instancetype)init { if ((self=[super init])) _reports=[NSMutableArray new]; return self; }
+- (instancetype)init { if ((self=[super init])) { _reports=[NSMutableArray new]; _snapshots=[NSMutableArray new]; } return self; }
+- (void)capture:(UIWindow *)w {
+    if (!w || w.hidden || !w.rootViewController || w.rootViewController.presentedViewController) return;
+    NSString *snapshot=sgDiagSnapshot(w);
+    if ([snapshot isEqualToString:self.lastSnapshot]) return;
+    self.lastSnapshot=snapshot;
+    if (self.snapshots.count>=16) [self.snapshots removeObjectAtIndex:0];
+    [self.snapshots addObject:snapshot];
+}
 - (void)copyReport:(NSString *)report { UIPasteboard.generalPasteboard.string=report; }
 - (void)pick:(UITapGestureRecognizer *)g {
     UIWindow *w=self.window;
@@ -858,6 +921,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     if(g.state!=UIGestureRecognizerStateBegan) return;
     UIWindow *w=(UIWindow *)g.view; self.window=w;
     UIViewController *vc=sgPresenter(w); if(!vc || [vc isKindOfClass:UIAlertController.class]) return;
+    [self capture:w];
     UIAlertController *a=[UIAlertController alertControllerWithTitle:@"SodaGlass" message:@"外观设置与兼容性诊断" preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"插件设置中心" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
@@ -879,6 +943,14 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
         [b addAction:[UIAlertAction actionWithTitle:@"应用" style:UIAlertActionStyleDefault handler:^(UIAlertAction *y){for(NSUInteger i=0;i<keys.count;i++) [[NSUserDefaults standardUserDefaults] setDouble:b.textFields[i].text.doubleValue forKey:keys[i]]; sgRefresh(w); }]];
         [b addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:self.recording?@"停止自动诊断":@"开始自动诊断" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+        self.recording=!self.recording;
+        if (self.recording) { [self.snapshots removeAllObjects]; self.lastSnapshot=nil; self.recordWindow=w; }
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"复制底栏诊断日志" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+        self.recording=NO;
+        [self copyReport:[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,[self.snapshots componentsJoinedByString:@"\n===== PAGE =====\n"]]];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"复制全部报告" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self copyReport:[self.reports componentsJoinedByString:@"\n---\n"]];}]];
     [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){for(NSString *key in @[@"enabled",@"native",@"mini",@"inset",@"lift",@"radius",@"alpha"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
@@ -922,6 +994,7 @@ __attribute__((constructor)) static void sgInit(void) {
                     if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); }
                 }
             }
+            if (debugger.recording) [debugger capture:debugger.recordWindow];
             // No periodic media metadata accesses in the stability build.
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) { sgInstallESTab(); sgAttach(n.object); } }];
