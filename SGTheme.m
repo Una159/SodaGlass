@@ -48,6 +48,7 @@ UIVisualEffect *SGThemeEffect(void) {
 @property(nonatomic,assign) NSInteger material;
 @property(nonatomic,strong) NSArray *navOriginal;
 @property(nonatomic,strong) NSArray *navApplied;
+@property(nonatomic,strong) NSMapTable<UIView *,UIColor *> *discoveryColors;
 @end
 @implementation SGThemeState
 @end
@@ -146,6 +147,9 @@ static void restore(UIView *v,SGThemeState *s) {
         for (NSUInteger i=0;i<4;i++) if ([current[i] isEqual:s.navApplied[i]]) merged[i]=s.navOriginal[i];
         navSet(b,merged);
     }
+    for (UIView *child in s.discoveryColors.keyEnumerator.allObjects) {
+        if ([child.backgroundColor isEqual:UIColor.clearColor]) child.backgroundColor=[s.discoveryColors objectForKey:child];
+    }
     if (s.pane) {
         if (s.collectionPane && [v isKindOfClass:UICollectionView.class] && ((UICollectionView *)v).backgroundView==s.pane) ((UICollectionView *)v).backgroundView=s.oldCollectionBackground;
         [s.pane removeFromSuperview];
@@ -156,6 +160,43 @@ static void restore(UIView *v,SGThemeState *s) {
 static void bump(NSString *module,NSString *field) {
     NSMutableDictionary *d=counts[module]; if (!d) { d=[NSMutableDictionary dictionary]; counts[module]=d; }
     d[field]=@([d[field] unsignedIntegerValue]+1);
+}
+static BOOL discoverySurface(UIView *v,NSString *module) {
+    NSString *n=NSStringFromClass(v.class);
+    return soda22() && (([module isEqual:@"search"] && [n containsString:@"STDiscovery9SearchBar"]) ||
+        ([module isEqual:@"cards"] && [n containsString:@"STDiscovery"] && [n containsString:@"UIHostingCellContentView"]));
+}
+static void discoveryBackgrounds(UIView *host,UIView *node,SGThemeState *s,NSUInteger depth,NSUInteger *remaining) {
+    if (!*remaining || depth>5 || node==s.pane || node.hidden || node.alpha<0.05) return;
+    --*remaining;
+    if (node!=host && [NSStringFromClass(node.class) isEqual:@"DanceUI._UIShapeHitTestingView"] &&
+        node.subviews.count==0 && !node.layer.contents && !node.layer.mask && node.layer.sublayers.count==0) {
+        CGRect r=[node convertRect:node.bounds toView:host];
+        CGRect b=host.bounds;
+        CGRect intersection=CGRectIntersection(r,b);
+        CGFloat area=b.size.width*b.size.height;
+        if (area>0 && !CGRectIsNull(intersection) && intersection.size.width*intersection.size.height>=area*0.90 &&
+            r.size.width<=b.size.width*1.1 && r.size.height<=b.size.height*1.1 &&
+            node.backgroundColor && CGColorGetAlpha(node.backgroundColor.CGColor)>=0.04) {
+            if (!s.discoveryColors) s.discoveryColors=[NSMapTable weakToStrongObjectsMapTable];
+            [s.discoveryColors setObject:node.backgroundColor forKey:node];
+            node.backgroundColor=UIColor.clearColor;
+        }
+    }
+    for (UIView *child in node.subviews) discoveryBackgrounds(host,child,s,depth+1,remaining);
+}
+static BOOL nestedCover(UIView *host,UIView *node,UIView *pane,NSUInteger depth,NSUInteger *remaining) {
+    if (!*remaining || depth>6 || node==pane || node.hidden || node.alpha<0.9 || node.layer.hidden || node.layer.opacity<0.9) return NO;
+    --*remaining;
+    CGRect r=[node convertRect:node.bounds toView:host];
+    for (UIView *p=node.superview;p && p!=host;p=p.superview)
+        if (p.clipsToBounds) r=CGRectIntersection(r,[p convertRect:p.bounds toView:host]);
+    r=CGRectIntersection(r,pane.frame);
+    CGFloat area=pane.bounds.size.width*pane.bounds.size.height;
+    if (area>0 && !CGRectIsNull(r) && r.size.width*r.size.height>area*0.85 &&
+        node.backgroundColor && CGColorGetAlpha(node.backgroundColor.CGColor)>0.9) return YES;
+    for (UIView *child in node.subviews) if (nestedCover(host,child,pane,depth+1,remaining)) return YES;
+    return NO;
 }
 static BOOL blocked(UIView *v,UIView *pane) {
     // Geometric suspect only, not a pixel-level optical test.
@@ -224,6 +265,7 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
     CGFloat horizontal=MIN(12,MAX(2,v.bounds.size.width*0.035));
     CGFloat vertical=MIN(5,MAX(1,v.bounds.size.height*0.06));
     CGRect r=CGRectInset(v.bounds,horizontal,vertical);
+    if (discoverySurface(v,module)) r=v.bounds;
     if (!s.collectionPane && !CGRectEqualToRect(r,s.pane.frame)) s.pane.frame=r;
     CGFloat radius=MIN(r.size.height*0.5,number(@"SodaGlass.globalRadius",24,8,48));
     CGFloat alpha=number(@"SodaGlass.globalAlpha",1,0.4,1);
@@ -231,7 +273,17 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
     if (fabs(s.pane.alpha-alpha)>0.01) s.pane.alpha=alpha;
     bump(module,@"applied");
     if (s.pane.effect && (s.collectionPane ? ((UICollectionView *)v).backgroundView==s.pane : s.pane.superview==v) && !s.pane.hidden && s.pane.alpha>0.01) { bump(module,@"material"); bump(module,[s.pane.effect isKindOfClass:UIBlurEffect.class]?@"blur":@"glass"); }
-    if (blocked(v,s.pane)) bump(module,@"covered");
+    BOOL covered=blocked(v,s.pane);
+    if (discoverySurface(v,module)) {
+        NSUInteger remaining=80;
+        discoveryBackgrounds(v,v,s,0,&remaining);
+        for (UIView *child in s.discoveryColors.keyEnumerator.allObjects)
+            if ([child.backgroundColor isEqual:UIColor.clearColor]) bump(module,@"backgroundCleared");
+        remaining=100;
+        covered=NO;
+        for (UIView *child in v.subviews) if (nestedCover(v,child,s.pane,0,&remaining)) { covered=YES; break; }
+    }
+    if (covered) bump(module,@"covered");
 }
 static NSMapTable<UIView *,NSString *> *hiddenWidgets;
 static NSString *hideKey(UIView *v) {
@@ -284,6 +336,7 @@ void SGThemeRefresh(void) {
             NSMutableDictionary *d=counts[key];
             [report appendFormat:@"%@ requested=%d matched=%lu applied=%lu material=%lu glass=%lu blur=%lu suspectCovered=%lu deferred=%lu\n",key,SGThemeEnabled(key),(unsigned long)[d[@"matched"] unsignedIntegerValue],(unsigned long)[d[@"applied"] unsignedIntegerValue],(unsigned long)[d[@"material"] unsignedIntegerValue],(unsigned long)[d[@"glass"] unsignedIntegerValue],(unsigned long)[d[@"blur"] unsignedIntegerValue],(unsigned long)[d[@"covered"] unsignedIntegerValue],(unsigned long)[d[@"deferred"] unsignedIntegerValue]];
         }
+        [report appendFormat:@"discovery clearedSearch=%lu clearedCards=%lu\n",(unsigned long)[counts[@"search"][@"backgroundCleared"] unsignedIntegerValue],(unsigned long)[counts[@"cards"][@"backgroundCleared"] unsignedIntegerValue]];
         [report appendFormat:@"hide bottom=%d coin=%d duration=%d activeWidgets=%lu\n",pref(@"SodaGlass.hide.bottom",NO),pref(@"SodaGlass.hide.coin",NO),pref(@"SodaGlass.hide.duration",NO),(unsigned long)hiddenWidgets.count];
         lastReport=report;
     } @finally { running=NO; }

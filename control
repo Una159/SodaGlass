@@ -1,6 +1,6 @@
 Package: com.una.sodaglass
 Name: SodaGlass
-Version: 1.0.8
+Version: 1.0.9
 Architecture: iphoneos-arm64
 Description: Modular Liquid Glass theme engine with diagnostics and reversible styling
 Maintainer: Una159
