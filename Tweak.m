@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.3"
+#define SG_VERSION @"1.0.4"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -283,6 +283,22 @@ static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
     objc_setAssociatedObject(bar,&sgProxyRetry,@(CACurrentMediaTime()+4.0),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return sgStatus(bar,[NSString stringWithFormat:@"已保留原底栏：%@",reason]);
 }
+// Match the system platter, not its expanding selection lens.
+static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
+    UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
+    if (!glass || glass.superview!=bar) return NO;
+    for (UIView *child in proxy.subviews) {
+        if (![NSStringFromClass(child.class) isEqualToString:@"UIKit._UITabBarItemPlatterView"]) continue;
+        if (!sgVisibleIn(child,proxy)) continue;
+        CGRect r=[child convertRect:child.bounds toView:bar];
+        if (CGRectGetWidth(r)<bar.bounds.size.width*0.65 || CGRectGetWidth(r)>bar.bounds.size.width ||
+            CGRectGetHeight(r)<40 || CGRectGetHeight(r)>80 || !CGRectContainsRect(CGRectInset(bar.bounds,-1,-1),r)) continue;
+        if (!CGRectEqualToRect(glass.frame,r)) glass.frame=r;
+        glass.layer.cornerRadius=CGRectGetHeight(r)*0.5;
+        return YES;
+    }
+    return NO;
+}
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgOption(@"SodaGlass.experimentalProxy",NO)) return sgStatus(bar,@"原生底栏已关闭");
     if ([objc_getAssociatedObject(bar,&sgProxyRetry) doubleValue]>CACurrentMediaTime()) return NO;
@@ -388,7 +404,8 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
     // Keep the shared material behind the proxy; UIKit supplies only its native selection UI.
     if (glass.hidden) glass.hidden=NO;
-    sgStatus(bar,@"原生 UIKit 交互 + 共享玻璃：5/5 标签通过检查");
+    BOOL aligned=sgAlignProxyGlass(bar,proxy);
+    sgStatus(bar,aligned?@"原生 UIKit 交互 + 对齐共享玻璃：5/5 标签通过检查":@"原生 UIKit 交互 + 共享玻璃：等待尺寸对齐");
     sgWatchMini(bar);
     if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
@@ -515,8 +532,12 @@ static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
         CGFloat lift = sgParam(@"SodaGlass.lift", 4, 0, 12);
         CGRect frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
         CGFloat radius = sgParam(@"SodaGlass.radius", 24, 10, 36), alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
-        if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
-        if (fabs(glass.layer.cornerRadius-radius)>0.01) glass.layer.cornerRadius=radius;
+        SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
+        BOOL aligned=[bar isKindOfClass:UITabBar.class] && [objc_getAssociatedObject(bar,&sgProxyActive) boolValue] && proxy && sgAlignProxyGlass((UITabBar *)bar,proxy);
+        if (!aligned) {
+            if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
+            if (fabs(glass.layer.cornerRadius-radius)>0.01) glass.layer.cornerRadius=radius;
+        }
         glass.layer.cornerCurve=kCACornerCurveContinuous;
         if (fabs(glass.alpha-alpha)>0.01) glass.alpha=alpha;
 }
@@ -615,13 +636,16 @@ static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
         else [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:change completion:nil];
     }
 }
-BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material) {
+BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material, BOOL *glass, BOOL *blur) {
     if (!sgIsESTabBar(v) && ![objc_getAssociatedObject(v,&lunaTarget) boolValue]) return NO;
     UIVisualEffectView *g=objc_getAssociatedObject(v,&sgGlass);
     UIView *proxy=objc_getAssociatedObject(v,&sgProxyKey);
     BOOL proxyActive=[objc_getAssociatedObject(v,&sgProxyActive) boolValue] && proxy.superview && sgVisibleIn(proxy,v.window);
     *applied=(g.superview==v && !g.hidden && g.alpha>0.05) || proxyActive;
     *material=(*applied && g.effect && sgVisibleIn(g,v.window));
+    *blur=*material && [g.effect isKindOfClass:UIBlurEffect.class];
+    Class glassClass=NSClassFromString(@"UIGlassEffect");
+    *glass=*material && glassClass && [g.effect isKindOfClass:glassClass];
     return YES;
 }
 static void sgApplyESTabBar(UIView *bar) {
@@ -1041,7 +1065,8 @@ __attribute__((constructor)) static void sgInit(void) {
                 }
                 if ([objc_getAssociatedObject(bar,&sgProxyActive) boolValue] && sgBarVisible(bar)) {
                     NSString *problem=sgProxyProblem(proxy);
-                    if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); }
+                    if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); sgScheduleESTab(bar); }
+                    else sgAlignProxyGlass(bar,proxy);
                 }
             }
             static CFTimeInterval lastThemeScan=0;

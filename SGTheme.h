@@ -8,4 +8,4 @@ void SGThemeRefresh(void);
 void SGThemeInstall(void);
 void SGThemeReset(void);
 
-BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material);
+BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material, BOOL *glass, BOOL *blur);

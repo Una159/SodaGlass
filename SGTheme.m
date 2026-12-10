@@ -64,15 +64,17 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
         [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIScrollView.class] ||
         [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UISwitch.class]) return nil;
     NSString *n=NSStringFromClass(v.class).lowercaseString;
+    BOOL verifiedPageBar=[n isEqualToString:@"bncommonadapter.stpagebar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.SlideTabBarFrameView"] && [NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"];
     if ([n hasPrefix:@"sg"] || [n containsString:@"tabbar"] || [n containsString:@"itemcontainer"]) return nil;
     for (UIView *p=v.superview;p && p!=w;p=p.superview) {
         if ([p isKindOfClass:UIVisualEffectView.class] || [p isKindOfClass:UITabBar.class] ||
-            [NSStringFromClass(p.class).lowercaseString containsString:@"tabbar"]) return nil;
+            ([NSStringFromClass(p.class).lowercaseString containsString:@"tabbar"] && !(verifiedPageBar && p==v.superview))) return nil;
         if ([states objectForKey:p]) return nil;
     }
     if (isSodaSettings(v)) return nil;
     CGRect r=[v convertRect:v.bounds toView:w];
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
+    if (verifiedPageBar && r.size.height>=32 && r.size.height<=60 && r.size.width>=w.bounds.size.width*0.8) return @"navigation";
     if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
     if ([v isKindOfClass:UISearchBar.class] || nameHas(n,@[@"searchbar",@"searchbox",@"searchfield",@"searchinput"])) return @"search";
     if ([v isKindOfClass:UISlider.class] || nameHas(n,@[@"playpause",@"playbutton",@"pausebutton",@"playbackcontrol",@"progressslider",@"playercontrol"])) return @"playback";
@@ -187,8 +189,8 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
 static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,NSUInteger depth) {
     if (!*budget || depth>35 || !visible(v,w)) return;
     --*budget;
-    BOOL tabApplied=NO,tabMaterial=NO;
-    if (SGThemeTabProbe(v,&tabApplied,&tabMaterial)) { bump(@"tab",@"matched"); if(tabApplied) bump(@"tab",@"applied"); if(tabMaterial) bump(@"tab",@"material"); return; }
+    BOOL tabApplied=NO,tabMaterial=NO,tabGlass=NO,tabBlur=NO;
+    if (SGThemeTabProbe(v,&tabApplied,&tabMaterial,&tabGlass,&tabBlur)) { bump(@"tab",@"matched"); if(tabApplied) bump(@"tab",@"applied"); if(tabMaterial) bump(@"tab",@"material"); if(tabGlass) bump(@"tab",@"glass"); if(tabBlur) bump(@"tab",@"blur"); return; }
     NSString *module=moduleFor(v,w);
     SGThemeState *s=[states objectForKey:v];
     if (s && (![s.module isEqual:module] || !SGThemeEnabled(s.module))) { restore(v,s); s=nil; }
