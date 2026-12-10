@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.12"
+#define SG_VERSION @"1.0.13"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -866,32 +866,95 @@ static void sgCollectPointCandidates(UIView *view, UIWindow *window, CGPoint poi
                      view.superview ? NSStringFromClass(view.superview.class) : @"-"]];
 }
 
+static NSString *sgDeepRole(UIView *v) {
+    NSString *n=NSStringFromClass(v.class), *l=n.lowercaseString;
+    if ([v isKindOfClass:UIControl.class] || [l containsString:@"button"]) return @"control";
+    if ([l containsString:@"search"]) return @"search";
+    if ([l containsString:@"card"] || [l containsString:@"cell"]) return @"content-card";
+    if ([l containsString:@"navigation"] || [l containsString:@"navi"] || [l containsString:@"pagebar"]) return @"navigation";
+    if ([l containsString:@"hosting"] || [l containsString:@"swiftui"]) return @"swiftui-host";
+    if ([v isKindOfClass:UIVisualEffectView.class] || [l containsString:@"background"] || [l containsString:@"gradient"]) return @"presentation";
+    return @"container";
+}
+static NSString *sgDeepHint(UIView *v) {
+    NSString *role=sgDeepRole(v);
+    if ([role isEqual:@"control"]) return @"优先保留原控件事件，仅改外观/可见性；移除时同步检查布局容器";
+    if ([role isEqual:@"search"]) return @"优先改稳定搜索容器背景/材质，避免直接改 SwiftUI 临时子层";
+    if ([role isEqual:@"content-card"]) return @"优先改可复用卡片容器；检查 prepareForReuse/重新布局覆盖";
+    if ([role isEqual:@"swiftui-host"]) return @"SwiftUI 宿主可能重建子树；优先 Hook 宿主/稳定 UIKit 边界";
+    if ([role isEqual:@"presentation"]) return @"适合透明化/玻璃材质；不要接管业务点击";
+    return @"先检查父级布局与兄弟遮挡，再选择稳定宿主";
+}
+static void sgAppendDeepNode(NSMutableString *report, UIView *v, UIWindow *w, NSUInteger level) {
+    if (!v) return;
+    CGRect r=[v convertRect:v.bounds toView:w];
+    [report appendFormat:@"[%lu] %@ role=%@ frame=%@ parent=%@ sub=%lu hidden=%d alpha=%.2f clip=%d",
+     (unsigned long)level,NSStringFromClass(v.class),sgDeepRole(v),NSStringFromCGRect(r),
+     v.superview?NSStringFromClass(v.superview.class):@"-",(unsigned long)v.subviews.count,v.hidden,v.alpha,v.clipsToBounds];
+    if ([v isKindOfClass:UIControl.class]) {
+        UIControl *ctl=(UIControl *)v;
+        [report appendFormat:@" events=0x%lx enabled=%d selected=%d",(unsigned long)ctl.allControlEvents,ctl.enabled,ctl.selected];
+    }
+    if (v.gestureRecognizers.count) {
+        NSMutableArray *g=[NSMutableArray array];
+        for (UIGestureRecognizer *gr in v.gestureRecognizers)
+            [g addObject:[NSString stringWithFormat:@"%@:%ld",NSStringFromClass(gr.class),(long)gr.state]];
+        [report appendFormat:@" gestures=%@",[g componentsJoinedByString:@","]];
+    }
+    [report appendFormat:@"\n    建议=%@\n",sgDeepHint(v)];
+}
+static void sgCollectPointCandidates(UIView *view, UIWindow *window, CGPoint point,
+                                     NSUInteger depth, NSUInteger *budget,
+                                     NSMutableArray<UIView *> *rows) {
+    if (depth > 30 || *budget == 0 || rows.count >= 16 || view.hidden || view.alpha < 0.02) return;
+    --(*budget);
+    CGRect frame=[view convertRect:view.bounds toView:window];
+    BOOL contains=CGRectContainsPoint(frame,point);
+    if (!contains && view.clipsToBounds) return;
+    for (UIView *child in view.subviews.reverseObjectEnumerator) {
+        if (!*budget || rows.count>=16) break;
+        sgCollectPointCandidates(child,window,point,depth+1,budget,rows);
+    }
+    if (!contains || rows.count>=16 || frame.size.width<8 || frame.size.height<8) return;
+    [rows addObject:view];
+}
 static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, CGPoint p) {
     if (!source) return;
-    [report appendString:@"\n视图探针 v2（仅类名和坐标）\n"];
-    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
-    for (UIWindow *w in source.windowScene.windows.reverseObjectEnumerator) {
-        if (w != source && !w.hidden && w.alpha >= 0.02) [windows addObject:w];
-        if (windows.count == 2) break;
+    [report appendString:@"\n===== DEEP INSPECTOR v3 =====\n"];
+    UIView *hit=[source hitTest:p withEvent:nil];
+    [report appendFormat:@"point=%@ hit=%@\n",NSStringFromCGPoint(p),hit?NSStringFromClass(hit.class):@"nil"];
+    [report appendString:@"\n-- responder/view ancestry --\n"];
+    UIView *v=hit;
+    for (NSUInteger i=0;v && i<20;i++,v=v.superview) sgAppendDeepNode(report,v,source,i);
+    [report appendString:@"\n-- controller chain --\n"];
+    UIResponder *r=hit;
+    NSUInteger ci=0;
+    while (r && ci<16) {
+        if ([r isKindOfClass:UIViewController.class]) {
+            UIViewController *vc=(UIViewController *)r;
+            [report appendFormat:@"[%lu] %@ presented=%@ parent=%@\n",(unsigned long)ci++,NSStringFromClass(vc.class),
+             vc.presentedViewController?NSStringFromClass(vc.presentedViewController.class):@"-",
+             vc.parentViewController?NSStringFromClass(vc.parentViewController.class):@"-"];
+        }
+        r=r.nextResponder;
     }
-    [windows addObject:source];
-    [windows sortUsingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
-        if (a.windowLevel > b.windowLevel) return NSOrderedAscending;
-        if (a.windowLevel < b.windowLevel) return NSOrderedDescending;
-        return NSOrderedSame;
-    }];
+    [report appendString:@"\n-- overlapping candidates --\n"];
+    NSMutableArray<UIWindow *> *windows=[NSMutableArray arrayWithObject:source];
+    for (UIWindow *w in source.windowScene.windows.reverseObjectEnumerator)
+        if (w!=source && !w.hidden && w.alpha>=0.02 && windows.count<3) [windows addObject:w];
     for (UIWindow *w in windows) {
-        CGPoint hit = [source convertPoint:p toWindow:w];
-        if (!CGRectContainsPoint(w.bounds, hit)) continue;
-        NSMutableArray<NSString *> *rows = [NSMutableArray array];
-        NSUInteger budget = 320;
-        sgCollectPointCandidates(w, w, hit, 0, &budget, rows);
-        [report appendFormat:@"%@ point=%@ · %@\n",
-         w == source ? @"点选窗口" : @"同场景可见窗口", NSStringFromCGPoint(hit),
-         rows.count ? [rows componentsJoinedByString:@"\n"] : @"没有候选"];
+        CGPoint q=[source convertPoint:p toWindow:w];
+        if (!CGRectContainsPoint(w.bounds,q)) continue;
+        NSMutableArray<UIView *> *rows=[NSMutableArray array]; NSUInteger budget=900;
+        sgCollectPointCandidates(w,w,q,0,&budget,rows);
+        [report appendFormat:@"window=%@ level=%.1f candidates=%lu remaining=%lu\n",NSStringFromClass(w.class),w.windowLevel,(unsigned long)rows.count,(unsigned long)budget];
+        NSUInteger n=0;
+        for (UIView *node in rows) {
+            if (n++>=12) break;
+            sgAppendDeepNode(report,node,w,n);
+        }
     }
 }
-
 static void sgCopyUnifiedDiagnosis(UIWindow *w);
 
 @interface SGSettingsController : UITableViewController
@@ -974,8 +1037,8 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
         toggle.on=sgOption(@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][path.row],NO);
         [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=toggle;
     } else if(path.section==3) {
-        cell.textLabel.text=@"一键诊断并复制";
-        cell.detailTextLabel.text=@"自动汇总环境、模块状态、近期页面与底栏层级";
+        cell.textLabel.text=@"一键深度诊断并复制";
+        cell.detailTextLabel.text=@"自动建立页面、控件、手势、布局与渲染候选图谱；点选模式提供 Hook 层级建议";
         cell.detailTextLabel.numberOfLines=0; if(path.row==0) cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     } else {
         cell.textLabel.text=@"恢复默认设置"; cell.selectionStyle=UITableViewCellSelectionStyleDefault;
