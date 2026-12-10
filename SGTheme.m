@@ -42,6 +42,8 @@ UIVisualEffect *SGThemeEffect(void) {
 @interface SGThemeState : NSObject
 @property(nonatomic,strong) UIVisualEffectView *pane;
 @property(nonatomic,strong) UIColor *oldBackground;
+@property(nonatomic,strong) UIView *oldCollectionBackground;
+@property(nonatomic,assign) BOOL collectionPane;
 @property(nonatomic,copy) NSString *module;
 @property(nonatomic,assign) NSInteger material;
 @property(nonatomic,strong) NSArray *navOriginal;
@@ -63,23 +65,22 @@ static BOOL soda22(void) {
     return [NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"];
 }
 static BOOL discoveryHeader(UIView *v, UIWindow *w) {
-    if (!soda22() || !v.superview) return NO;
-    NSString *n=NSStringFromClass(v.class).lowercaseString;
-    if (!nameHas(n,@[@"pagebar",@"pagingmenu",@"pagemenu",@"segment",@"categorybar",@"tabstrip",@"tabbar"])) return NO;
+    if (!soda22() || ![v isKindOfClass:UICollectionView.class] ||
+        ![NSStringFromClass(v.superview.class) isEqualToString:@"DanceUIParchment.PagingView"]) return NO;
     CGRect r=[v convertRect:v.bounds toView:w];
-    if (r.size.height<28 || r.size.height>64 || r.size.width<w.bounds.size.width*0.65 || CGRectGetMinY(r)<55 || CGRectGetMaxY(r)>220) return NO;
-    // Only within the observed discovery paging container, not arbitrary tab bars.
-    for (UIView *p=v.superview;p && p!=w;p=p.superview)
-        if ([NSStringFromClass(p.class) isEqualToString:@"DanceUIParchment.PagingView"]) return YES;
+    if (r.size.height<38 || r.size.height>52 || r.size.width<w.bounds.size.width*0.9 || CGRectGetMinY(r)<75 || CGRectGetMaxY(r)>200) return NO;
+    UICollectionView *c=(UICollectionView *)v;
+    for (UICollectionViewCell *cell in c.visibleCells)
+        if ([NSStringFromClass(cell.class) isEqualToString:@"DanceUIParchment.PageItemCell"]) return YES;
     return NO;
 }
 static NSString *moduleFor(UIView *v,UIWindow *w) {
+    BOOL discovery=discoveryHeader(v,w);
     if ([v isKindOfClass:UIWindow.class] || [v isKindOfClass:UIImageView.class] ||
-        [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIScrollView.class] ||
+        [v isKindOfClass:UILabel.class] || ([v isKindOfClass:UIScrollView.class] && !discovery) ||
         [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UISwitch.class]) return nil;
     NSString *n=NSStringFromClass(v.class).lowercaseString;
     BOOL verifiedPageBar=[n isEqualToString:@"bncommonadapter.stpagebar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.SlideTabBarFrameView"] && [NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"];
-    BOOL discovery=discoveryHeader(v,w);
     if ([n hasPrefix:@"sg"] || ([n containsString:@"tabbar"] && !discovery) || [n containsString:@"itemcontainer"]) return nil;
     for (UIView *p=v.superview;p && p!=w;p=p.superview) {
         if ([p isKindOfClass:UIVisualEffectView.class] || [p isKindOfClass:UITabBar.class] ||
@@ -125,6 +126,7 @@ static void restore(UIView *v,SGThemeState *s) {
         navSet(b,merged);
     }
     if (s.pane) {
+        if (s.collectionPane && [v isKindOfClass:UICollectionView.class] && ((UICollectionView *)v).backgroundView==s.pane) ((UICollectionView *)v).backgroundView=s.oldCollectionBackground;
         [s.pane removeFromSuperview];
         if ([v.backgroundColor isEqual:UIColor.clearColor]) v.backgroundColor=s.oldBackground;
     }
@@ -183,9 +185,17 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
         s.pane.userInteractionEnabled=NO; s.pane.accessibilityElementsHidden=YES;
         s.pane.clipsToBounds=YES; s.pane.layer.cornerCurve=kCACornerCurveContinuous;
         s.pane.layer.borderWidth=0.5; s.pane.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:0.18].CGColor;
-        [v insertSubview:s.pane atIndex:0]; s.material=mode;
+        if (discoveryHeader(v,v.window)) {
+            UICollectionView *collection=(UICollectionView *)v;
+            s.collectionPane=YES; s.oldCollectionBackground=collection.backgroundView;
+            collection.backgroundView=s.pane;
+        } else [v insertSubview:s.pane atIndex:0];
+        s.material=mode;
     }
-    if (s.pane.superview!=v) [v insertSubview:s.pane atIndex:0];
+    if (s.collectionPane) {
+        UICollectionView *collection=(UICollectionView *)v;
+        if (collection.backgroundView!=s.pane) { s.oldCollectionBackground=collection.backgroundView; collection.backgroundView=s.pane; }
+    } else if (s.pane.superview!=v) [v insertSubview:s.pane atIndex:0];
     if (s.material!=mode) { s.pane.effect=SGThemeEffect(); s.material=mode; }
     if (v.backgroundColor && ![v.backgroundColor isEqual:UIColor.clearColor]) {
         s.oldBackground=v.backgroundColor; v.backgroundColor=UIColor.clearColor;
@@ -193,13 +203,13 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
     CGFloat horizontal=MIN(12,MAX(2,v.bounds.size.width*0.035));
     CGFloat vertical=MIN(5,MAX(1,v.bounds.size.height*0.06));
     CGRect r=CGRectInset(v.bounds,horizontal,vertical);
-    if (!CGRectEqualToRect(r,s.pane.frame)) s.pane.frame=r;
+    if (!s.collectionPane && !CGRectEqualToRect(r,s.pane.frame)) s.pane.frame=r;
     CGFloat radius=MIN(r.size.height*0.5,number(@"SodaGlass.globalRadius",24,8,48));
     CGFloat alpha=number(@"SodaGlass.globalAlpha",1,0.4,1);
     if (fabs(s.pane.layer.cornerRadius-radius)>0.01) s.pane.layer.cornerRadius=radius;
     if (fabs(s.pane.alpha-alpha)>0.01) s.pane.alpha=alpha;
     bump(module,@"applied");
-    if (s.pane.effect && s.pane.superview==v && !s.pane.hidden && s.pane.alpha>0.01) { bump(module,@"material"); bump(module,[s.pane.effect isKindOfClass:UIBlurEffect.class]?@"blur":@"glass"); }
+    if (s.pane.effect && (s.collectionPane ? ((UICollectionView *)v).backgroundView==s.pane : s.pane.superview==v) && !s.pane.hidden && s.pane.alpha>0.01) { bump(module,@"material"); bump(module,[s.pane.effect isKindOfClass:UIBlurEffect.class]?@"blur":@"glass"); }
     if (blocked(v,s.pane)) bump(module,@"covered");
 }
 static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,NSUInteger depth) {
