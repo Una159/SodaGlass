@@ -5,7 +5,7 @@
 #import <math.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#define SG_VERSION @"0.4.3"
+#define SG_VERSION @"0.4.4"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -23,7 +23,7 @@ static void sgWatchMini(UITabBar *bar);
 static void sgRemoveMini(UIView *bar);
 static void sgRefresh(UIView *v);
 
-static char sgOriginal, sgGlass;
+static char sgOriginal, sgGlass, sgPendingLayout;
 static IMP originalLayout, estLayout;
 static Class estClass;
 static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey, sgProxyHidden, sgProxyActive, sgProxyRetry;
@@ -218,7 +218,7 @@ static void sgRestoreProxy(UIView *bar) {
     [objc_getAssociatedObject(bar,&sgProxyKey) removeFromSuperview];
     objc_setAssociatedObject(bar,&sgProxyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *glass = objc_getAssociatedObject(bar,&sgGlass);
-    glass.hidden = NO;
+    if (glass.hidden) glass.hidden = NO;
 }
 static void sgProxyHide(UIView *bar, UIView *view) {
     if (!view.hidden) {
@@ -498,9 +498,11 @@ static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
         CGFloat h = MAX(32, bar.bounds.size.height - bar.safeAreaInsets.bottom);
         CGFloat inset = sgParam(@"SodaGlass.inset", 12, 0, 30);
         CGFloat lift = sgParam(@"SodaGlass.lift", 4, 0, 12);
-        glass.frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
-        glass.layer.cornerRadius = sgParam(@"SodaGlass.radius", 24, 10, 36);
-        glass.alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
+        CGRect frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
+        CGFloat radius = sgParam(@"SodaGlass.radius", 24, 10, 36), alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
+        if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
+        if (fabs(glass.layer.cornerRadius-radius)>0.01) glass.layer.cornerRadius=radius;
+        if (fabs(glass.alpha-alpha)>0.01) glass.alpha=alpha;
 }
 static IMP lunaLayout;
 static char lunaTarget;
@@ -536,7 +538,15 @@ static void sgLunaLayout(UIViewController *controller, SEL cmd) {
     CGRect rect = [bar convertRect:bar.bounds toView:bar.window];
     if (CGRectGetMaxY(rect) < CGRectGetMaxY(bar.window.bounds)-100 || rect.size.width < bar.window.bounds.size.width*0.65) return;
     objc_setAssociatedObject(bar,&lunaTarget,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    sgCustom(bar);
+    if ([objc_getAssociatedObject(bar,&sgPendingLayout) boolValue]) return;
+    objc_setAssociatedObject(bar,&sgPendingLayout,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weakBar=bar;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *target=weakBar;
+        if (!target) return;
+        @try { if (target.window) sgCustom(target); }
+        @finally { objc_setAssociatedObject(target,&sgPendingLayout,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    });
 }
 static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
     if (!sgEnabled() || !bar.window || (!custom && bar.items.count < 2)) { sgRestore(bar); return; }
@@ -603,18 +613,31 @@ static void sgApplyESTabBar(UIView *bar) {
         objc_setAssociatedObject(bar, &sgApplying, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
+// Coalesce host layout events; never modify the view tree while UIKit is laying it out.
+static void sgScheduleESTab(UIView *bar) {
+    if (!bar || [objc_getAssociatedObject(bar,&sgPendingLayout) boolValue] ||
+        [objc_getAssociatedObject(bar,&sgApplying) boolValue]) return;
+    objc_setAssociatedObject(bar,&sgPendingLayout,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weakBar=bar;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *target=weakBar;
+        if (!target) return;
+        @try { sgApplyESTabBar(target); }
+        @finally { objc_setAssociatedObject(target,&sgPendingLayout,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    });
+}
 static void sgLayout(UITabBar *bar, SEL cmd) {
     ((void (*)(id,SEL))originalLayout)(bar, cmd);
     if ([bar isKindOfClass:SGNativeProxyBar.class]) return;
     if (sgIsESTabBar(bar)) {
-        if (!estLayout) sgApplyESTabBar(bar);
+        if (!estLayout) sgScheduleESTab(bar);
         return;
     }
-    sgApplyUIKit(bar, NO);
+    // Unrelated UIKit bars are not part of the verified five-tab host.
 }
 static void sgESTabLayout(UIView *bar, SEL cmd) {
     ((void (*)(id,SEL))estLayout)(bar, cmd);
-    sgApplyESTabBar(bar);
+    sgScheduleESTab(bar);
 }
 static void sgInstallESTab(void) {
     if (estClass) return;
@@ -632,8 +655,7 @@ static void sgInstallESTab(void) {
 static char sgGesture;
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) sgCustom(v);
-    if (sgIsESTabBar(v)) { objc_setAssociatedObject(v,&sgProxyRetry,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); [v setNeedsLayout]; [v layoutIfNeeded]; sgApplyESTabBar(v); }
-    else if ([v isKindOfClass:UITabBar.class] && ![v isKindOfClass:SGNativeProxyBar.class]) { [v setNeedsLayout]; [v layoutIfNeeded]; }
+    if (sgIsESTabBar(v)) { objc_setAssociatedObject(v,&sgProxyRetry,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); sgScheduleESTab(v); }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
 }
 static UIViewController *sgPresenter(UIWindow *w) {
