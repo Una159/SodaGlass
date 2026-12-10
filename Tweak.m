@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.17"
+#define SG_VERSION @"1.0.18"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -814,16 +814,17 @@ static void sgApplyESTabBar(UIView *bar) {
         // With all five tabs visible, keep the verified ESTabBarItemContainer controls themselves.
         // A proxy is needed only when hiding/reflowing tabs.
         BOOL needsProxy = sgVisibleTabIndices().count < 5;
-        BOOL directItemGlass = floatingGlass && native && !needsProxy;
-        sgDecorateESTabControls(bar, directItemGlass);
-        // Five visible tabs: the five verified ESTabBarItemContainer controls ARE the glass surface.
-        // Do not leave a second full-width/shared capsule behind them.
-        if (glass && directItemGlass) glass.hidden = YES;
+        // Final visual rule from the full Soda UI reference set:
+        // one floating glass capsule + the five original ESTabBarItemContainer controls + selected-item lens.
+        sgDecorateESTabControls(bar, NO);
+        if (glass && floatingGlass && !needsProxy) {
+            glass.hidden = NO;
+            sgGeometry(bar,glass);
+        }
         if (!native || !needsProxy || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
-            if (!directItemGlass) sgUpdateHostLens(bar, glass);
-            else [objc_getAssociatedObject(glass,&sgHostLens) removeFromSuperview];
-            sgStatus(bar, directItemGlass ? @"5 个原始按钮单项液态玻璃：保留原事件链" : (exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径"));
+            if (glass && floatingGlass) sgUpdateHostLens(bar, glass);
+            sgStatus(bar, floatingGlass && !needsProxy ? @"悬浮整块液态玻璃 + 原始按钮 + 选中 Lens" : (exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径"));
         } else {
             [objc_getAssociatedObject(glass,&sgHostLens) removeFromSuperview];
         }
