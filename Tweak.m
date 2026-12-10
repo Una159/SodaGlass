@@ -367,7 +367,7 @@ static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
     return NO;
 }
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
-    if (!sgOption(@"SodaGlass.experimentalProxy",NO)) return sgStatus(bar,@"原生底栏已关闭");
+    if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) return sgStatus(bar,@"原生底栏代理未需要");
     if ([objc_getAssociatedObject(bar,&sgProxyRetry) doubleValue]>CACurrentMediaTime()) return NO;
     UIView *parent=bar.superview;
     if (!parent || !sgVisibleIn(bar,bar.window)) return sgStatus(bar,@"宿主底栏当前不可见");
@@ -475,9 +475,10 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     }
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
     // Keep the shared material behind the proxy; UIKit supplies only its native selection UI.
-    if (glass.hidden) glass.hidden=NO;
-    BOOL aligned=sgAlignProxyGlass(bar,proxy);
-    sgStatus(bar,aligned?[NSString stringWithFormat:@"原生 UIKit 交互 + 对齐共享玻璃：%lu/%lu 标签通过检查，原始索引=%@",(unsigned long)proxy.items.count,(unsigned long)visibleIndices.count,visibleIndices]:@"原生 UIKit 交互 + 共享玻璃：等待尺寸对齐");
+    BOOL floatingGlass=sgOption(@"SodaGlass.experimentalProxy",NO);
+    if (glass) glass.hidden=!floatingGlass;
+    BOOL aligned=floatingGlass ? sgAlignProxyGlass(bar,proxy) : YES;
+    sgStatus(bar,aligned?[NSString stringWithFormat:@"%@：%lu 个标签通过检查，原始索引=%@",floatingGlass?@"悬浮液态玻璃 + UIKit 重排":@"透明底栏 + UIKit 重排",(unsigned long)visibleIndices.count,visibleIndices]:@"原生 UIKit 交互 + 共享玻璃：等待尺寸对齐");
     sgWatchMini(bar);
     if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
@@ -779,7 +780,8 @@ static void sgApplyESTabBar(UIView *bar) {
         }
         if (glass) glass.hidden = !floatingGlass;
         if (glass && floatingGlass && !exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
-        if (!native || !sgOption(@"SodaGlass.experimentalProxy",NO) || !sgApplyNativeProxy((UITabBar *)bar)) {
+        BOOL needsProxy = floatingGlass || sgVisibleTabIndices().count < 5;
+        if (!native || !needsProxy || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
             sgUpdateHostLens(bar, glass);
             sgStatus(bar, exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径");
