@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.11"
+#define SG_VERSION @"1.0.12"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -171,8 +171,8 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
 static NSString *sgHideTabKey(NSUInteger i) { return [NSString stringWithFormat:@"SodaGlass.hide.tab.%lu",(unsigned long)i]; }
 static NSArray<NSNumber *> *sgVisibleTabIndices(void) {
     NSMutableArray *indices=[NSMutableArray array];
-    for (NSUInteger i=0;i<5;i++) if (i==4 || !sgOption(sgHideTabKey(i),NO)) [indices addObject:@(i)];
-    if (indices.count<2) [indices insertObject:@0 atIndex:0];
+    for (NSUInteger i=0;i<5;i++) if (!sgOption(sgHideTabKey(i),NO)) [indices addObject:@(i)];
+    if (indices.count<1) [indices addObject:@4];
     return indices;
 }
 static UITabBarItem *sgProxyItemForHost(SGNativeProxyBar *proxy,NSUInteger index) {
@@ -752,12 +752,22 @@ static void sgApplyESTabBar(UIView *bar) {
             }
             return;
         }
+        BOOL transparentTab = sgOption(@"SodaGlass.tabTransparent",YES);
+        BOOL floatingGlass = sgOption(@"SodaGlass.experimentalProxy",NO);
         if (native) sgApplyUIKit((UITabBar *)bar, YES);
         else sgCustom(bar);
         UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
-        if (!glass) { sgRestoreProxy(bar); sgStatus(bar,@"系统玻璃不可用"); return; }
-        BOOL exact = sgApplyExactESTabBackdrop(bar, glass);
-        if (!exact) sgSuppressBackdrops(bar, bar, glass);
+        if (!glass && floatingGlass) { sgRestoreProxy(bar); sgStatus(bar,@"系统玻璃不可用"); return; }
+        BOOL exact = NO;
+        if (glass && (transparentTab || floatingGlass)) {
+            exact = sgApplyExactESTabBackdrop(bar, glass);
+            if (!exact) sgSuppressBackdrops(bar, bar, glass);
+        } else if (transparentTab) {
+            sgSuppressBackdrops(bar, bar, nil);
+        } else {
+            sgRestoreBackdrops(bar);
+        }
+        if (glass) glass.hidden = !floatingGlass;
         // Only the group observed in the device report, never the full-screen wrapper.
         UIView *group = bar.superview;
         for (NSUInteger i=0; group && i<3; i++,group=group.superview) {
@@ -767,8 +777,8 @@ static void sgApplyESTabBar(UIView *bar) {
                 sgSuppressBackdrops(bar, group, glass);
             break;
         }
-        if (glass.hidden) glass.hidden=NO;
-        if (!exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
+        if (glass) glass.hidden = !floatingGlass;
+        if (glass && floatingGlass && !exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
         if (!native || !sgOption(@"SodaGlass.experimentalProxy",NO) || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
             sgUpdateHostLens(bar, glass);
@@ -894,14 +904,14 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 - (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?2:section==1?SGThemeKeys().count:section==2?3:section==3?1:section==5?3:section==6?5:1;
+    return section==0?3:section==1?SGThemeKeys().count:section==2?3:section==3?1:section==5?3:section==6?5:1;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"总开关",@"全局模块",@"玻璃材质与参数",@"运行诊断",@"维护",@"界面隐藏（可恢复）",@"底栏功能管理"][section];
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if(section==1) return @"仅适配识别到的组件，不修改账户、音频、付费逻辑。模块未命中会在日志中显示。";
-    if(section==6) return @"仅原生悬浮底栏生效；隐藏后自动排列，至少保留两个入口。当前页被隐藏时不强制跳页。双指长按可恢复。";
+    if(section==6) return @"五个功能键均可隐藏；剩余按钮由 UIKit 自动居中等距排列，至少保留一个入口。当前页被隐藏时不强制跳页。双指长按可恢复。";
     if(section==5) return @"隐藏底栏后，通过双指长按打开设置恢复。隐藏功能不删除数据、不改变布局。";
     if(section==2) return @"参数作用于全局材质容器；底栏几何可在长按菜单中单独调整。";
     return nil;
@@ -909,12 +919,13 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 - (void)changed:(UISwitch *)sender {
     NSString *key=nil;
     if (sender.tag==0) key=@"SodaGlass.enabled";
-    else if(sender.tag==1) key=@"SodaGlass.experimentalProxy";
+    else if(sender.tag==1) key=@"SodaGlass.tabTransparent";
+    else if(sender.tag==2) key=@"SodaGlass.experimentalProxy";
     else if(sender.tag>=100 && sender.tag<100+SGThemeKeys().count) key=[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[sender.tag-100]];
     else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
-    else if(sender.tag>=400 && sender.tag<404) {
+    else if(sender.tag>=400 && sender.tag<405) {
         NSUInteger i=(NSUInteger)(sender.tag-400);
-        if(sender.on && sgVisibleTabIndices().count<=2) { sender.on=NO; return; }
+        if(sender.on && sgVisibleTabIndices().count<=1) { sender.on=NO; return; }
         key=sgHideTabKey(i);
     }
     if (!key) return;
@@ -932,9 +943,9 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
     if(path.section<=1) {
-        NSString *key=path.section==0?(path.row==0?@"SodaGlass.enabled":@"SodaGlass.experimentalProxy"):[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]];
-        cell.textLabel.text=path.section==0?(path.row==0?@"启用 SodaGlass":@"原生悬浮底栏"):SGThemeTitles()[path.row];
-        UISwitch *toggle=[UISwitch new]; toggle.tag=path.section==0?path.row:100+path.row; toggle.on=sgOption(key,!(path.section==0 && path.row==1));
+        NSString *key=path.section==0?(path.row==0?@"SodaGlass.enabled":path.row==1?@"SodaGlass.tabTransparent":@"SodaGlass.experimentalProxy"):[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]];
+        cell.textLabel.text=path.section==0?(path.row==0?@"启用 SodaGlass":path.row==1?@"底栏透明化":@"悬浮液态玻璃"):SGThemeTitles()[path.row];
+        UISwitch *toggle=[UISwitch new]; toggle.tag=path.section==0?path.row:100+path.row; toggle.on=sgOption(key,path.section==0 ? (path.row!=2) : YES);
         [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=toggle;
     } else if(path.section==2) {
         if(path.row==0) {
@@ -950,10 +961,10 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
             slider.continuous=NO; [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=slider;
         }
     } else if(path.section==6) {
-        cell.textLabel.text=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"我的（保留入口）"][path.row];
+        cell.textLabel.text=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"隐藏我的"][path.row];
         UISwitch *toggle=[UISwitch new]; toggle.tag=400+path.row;
-        toggle.on=path.row<4 && sgOption(sgHideTabKey(path.row),NO);
-        toggle.enabled=path.row<4 && (toggle.on || sgVisibleTabIndices().count>2);
+        toggle.on=sgOption(sgHideTabKey(path.row),NO);
+        toggle.enabled=toggle.on || sgVisibleTabIndices().count>1;
         [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=toggle;
     } else if(path.section==5) {
         cell.textLabel.text=@[@"隐藏整个底栏",@"隐藏金币挂件",@"隐藏听歌时长卡片"][path.row];
@@ -976,7 +987,7 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
         UIWindow *w=self.hostWindow;
         [self dismissViewControllerAnimated:YES completion:^{ sgCopyUnifiedDiagnosis(w); }];
     } else if(path.section==4 && path.row==0) {
-        for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
+        for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
         SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [tableView reloadData];
     }
 }
@@ -1144,7 +1155,7 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"一键诊断并复制" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [self copyUnified:w]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){SGThemeReset(); for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){SGThemeReset(); for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [vc presentViewController:a animated:YES completion:nil];
 }
