@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.4"
+#define SG_VERSION @"1.0.5"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -884,46 +884,49 @@ static NSString *sgDiagNode(UIView *v, UIWindow *w) {
     return [NSString stringWithFormat:@"%@ %@ h=%d a=%.2f bg=%.2f opaque=%d clip=%d z=%.1f layerH=%d layerA=%.2f children=%lu",
         NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),v.hidden,v.alpha,a,v.opaque,v.clipsToBounds,v.layer.zPosition,v.layer.hidden,v.layer.opacity,(unsigned long)v.subviews.count];
 }
-static void sgDiagScan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *out, NSUInteger depth, NSUInteger *budget) {
-    if (!*budget || depth>32 || out.count>=24) return;
+static void sgDiagScan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *pages, NSMutableArray<UIView *> *hosts, NSUInteger depth, NSUInteger *budget) {
+    if (!*budget || depth>35 || !sgVisibleIn(v,w) || CGRectIsEmpty(CGRectIntersection([v convertRect:v.bounds toView:w],w.bounds))) return;
     --*budget;
+    if (sgIsESTabBar(v)) { if (hosts.count<4) [hosts addObject:v]; return; }
+    if ([v isKindOfClass:UITabBar.class] || [v isKindOfClass:UIVisualEffectView.class]) return;
+    NSString *n=NSStringFromClass(v.class);
+    NSString *lower=n.lowercaseString;
     CGRect r=[v convertRect:v.bounds toView:w];
-    NSString *n=NSStringFromClass(v.class).lowercaseString;
-    BOOL named=sgIsESTabBar(v) || [v isKindOfClass:UITabBar.class] || [n containsString:@"tabbar"] || [n containsString:@"bottomtab"] || objc_getAssociatedObject(v,&lunaTarget);
-    BOOL bottom=r.size.width>=w.bounds.size.width*0.65 && r.size.height>=25 && r.size.height<=160 && CGRectGetMaxY(r)>=CGRectGetMaxY(w.bounds)-120 && CGRectGetMinY(r)<CGRectGetMaxY(w.bounds);
-    if (sgIsESTabBar(v) || [v isKindOfClass:UITabBar.class] || objc_getAssociatedObject(v,&sgGlass) || (sgVisibleIn(v,w) && (named || bottom) && ![n containsString:@"visualeffect"] && ![n containsString:@"tabbaritem"] && ![n containsString:@"tabbutton"])) [out addObject:v];
-    for (UIView *child in v.subviews) sgDiagScan(child,w,out,depth+1,budget);
+    BOOL root=[n isEqualToString:@"DanceUIParchment.PagingView"] || [n isEqualToString:@"BNUser.STUserFrameView"] || [n isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"];
+    BOOL top=r.size.width>=60 && r.size.height>=26 && r.size.height<=100 && CGRectGetMinY(r)>=45 && CGRectGetMaxY(r)<=255;
+    BOOL named=[lower containsString:@"search"] || [lower containsString:@"pagebar"] || [lower containsString:@"navigation"] || [lower containsString:@"segment"] || [lower containsString:@"menu"] || [lower containsString:@"card"] || [lower containsString:@"player"] || [lower containsString:@"setting"] || [lower containsString:@"cell"];
+    BOOL appClass=[n hasPrefix:@"BN"] || [n containsString:@"DanceUI"];
+    if (root) [pages insertObject:v atIndex:0];
+    else if (appClass && (top || named) && r.size.height>=24 && pages.count<100) [pages addObject:v];
+    for (UIView *child in v.subviews) sgDiagScan(child,w,pages,hosts,depth+1,budget);
 }
 static NSString *sgDiagSnapshot(UIWindow *w) {
     if (!w) return @"无窗口";
-    NSMutableString *s=[NSMutableString stringWithFormat:@"window=%@ enabled=%d proxy=%d glassAPI=%d\n",NSStringFromCGRect(w.bounds),sgEnabled(),sgOption(@"SodaGlass.experimentalProxy",NO),[NSClassFromString(@"UIGlassEffect") respondsToSelector:NSSelectorFromString(@"effectWithStyle:")]];
-    NSMutableArray *nodes=[NSMutableArray array]; NSUInteger budget=4500;
-    sgDiagScan(w,w,nodes,0,&budget);
-    [s appendFormat:@"candidates=%lu scanRemaining=%lu\n",(unsigned long)nodes.count,(unsigned long)budget];
-    for (UIView *v in nodes) {
-        [s appendFormat:@"\nHOST %@\n",sgDiagNode(v,w)];
-        UIView *glass=objc_getAssociatedObject(v,&sgGlass);
-        [s appendFormat:@"status=%@ visible=%d pending=%d glass=%@\n",objc_getAssociatedObject(v,&sgStatusKey) ?: @"未命中",sgVisibleIn(v,w),[objc_getAssociatedObject(v,&sgPendingLayout) boolValue],glass ? sgDiagNode(glass,w) : @"nil"];
-        if ([glass isKindOfClass:UIVisualEffectView.class]) [s appendFormat:@"effect=%@\n",NSStringFromClass(((UIVisualEffectView *)glass).effect.class)];
-        if (sgIsESTabBar(v)) {
-            NSMutableArray *items=[NSMutableArray array]; sgFindESTabControls(v,items,0);
-            [s appendFormat:@"fields bg=%d content=%d controls=%lu selected=%lu\n",sgESTabField(v,"backgroundView",UIView.class)!=nil,sgESTabField(v,"contentView",UIView.class)!=nil,(unsigned long)items.count,(unsigned long)([v isKindOfClass:UITabBar.class]?sgHostSelection((UITabBar *)v):NSNotFound)];
-        }
-        NSUInteger count=0;
-        for (UIView *child in v.subviews) { if (count++>=16) break; [s appendFormat:@" child %@\n",sgDiagNode(child,w)]; }
-        UIView *p=v;
-        for (NSUInteger i=0;i<4 && p.superview;i++,p=p.superview) {
-            UIView *parent=p.superview;
-            [s appendFormat:@" parent %@\n",sgDiagNode(parent,w)];
-            // Only overlapping siblings of the candidate itself, not repeated ancestors.
-            if (i!=0) continue;
-            NSArray *siblings=parent.subviews; NSUInteger pos=[siblings indexOfObjectIdenticalTo:p];
-            NSUInteger shown=0;
-            for (NSUInteger j=0;j<siblings.count && shown<4;j++) {
-                UIView *sib=siblings[j]; if (sib==p || sib.hidden || sib.alpha<0.01) continue;
-                CGRect overlap=CGRectIntersection([sib convertRect:sib.bounds toView:w],[v convertRect:v.bounds toView:w]);
-                if (CGRectIsEmpty(overlap) || CGRectIsNull(overlap)) continue;
-                shown++; [s appendFormat:@" sibling %@ %@\n",j>pos?@"ABOVE":@"below",sgDiagNode(sib,w)];
+    NSMutableArray *nodes=[NSMutableArray array], *hosts=[NSMutableArray array]; NSUInteger budget=4500;
+    sgDiagScan(w,w,nodes,hosts,0,&budget);
+    NSMutableString *s=[NSMutableString stringWithFormat:@"window=%@ candidates=%lu scanRemaining=%lu\n",NSStringFromCGRect(w.bounds),(unsigned long)nodes.count,(unsigned long)budget];
+    for (UIView *bar in hosts) {
+        UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
+        [s appendFormat:@"TAB selected=%lu frame=%@ glass=%@ effect=%@\n",(unsigned long)([bar isKindOfClass:UITabBar.class]?sgHostSelection((UITabBar *)bar):NSNotFound),NSStringFromCGRect([bar convertRect:bar.bounds toView:w]),glass?NSStringFromCGRect([glass convertRect:glass.bounds toView:w]):@"nil",[glass isKindOfClass:UIVisualEffectView.class]?NSStringFromClass(((UIVisualEffectView *)glass).effect.class):@"nil"];
+    }
+    NSMutableSet *seen=[NSMutableSet new];
+    NSUInteger shown=0;
+    // Page anchors first, then candidate class groups; never spend the export on native tab internals.
+    for (NSUInteger pass=0;pass<2;pass++) for (UIView *v in nodes) {
+        NSString *n=NSStringFromClass(v.class);
+        BOOL root=[n isEqualToString:@"DanceUIParchment.PagingView"] || [n isEqualToString:@"BNUser.STUserFrameView"] || [n isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"];
+        if (root!=(pass==0) || shown>=22) continue;
+        NSString *parent=NSStringFromClass(v.superview.class);
+        NSString *key=[NSString stringWithFormat:@"%@|%@",n,parent];
+        if ([seen containsObject:key]) continue;
+        [seen addObject:key]; shown++;
+        [s appendFormat:@"%@ %@ parent=%@\n",root?@"PAGE":@"HOST",sgDiagNode(v,w),parent];
+        if (root) {
+            NSUInteger count=0;
+            for (UIView *child in v.subviews) {
+                if (count>=6) break;
+                if (!sgVisibleIn(child,w)) continue;
+                count++; [s appendFormat:@" child %@\n",sgDiagNode(child,w)];
             }
         }
     }
@@ -953,17 +956,15 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
 - (void)copyUnified:(UIWindow *)w {
     [self capture:w];
     NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),sgLastStatus,SGThemeReport()];
-    NSMutableSet<NSString *> *seen=[NSMutableSet new];
+    NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
-        NSArray<NSString *> *blocks=[snapshot componentsSeparatedByString:@"\nHOST "];
-        [report appendString:@"\n===== PAGE =====\n"];
-        for (NSUInteger i=0;i<blocks.count;i++) {
-            NSString *block=blocks[i];
-            if (i && [seen containsObject:block]) continue;
-            if (report.length+block.length>28000) { [report appendString:@"\n[日志已达到长度上限，保留最近页面]\n"]; [self copyReport:report]; return; }
-            if (i) { [seen addObject:block]; [report appendString:@"\nHOST "]; }
-            [report appendString:block];
-        }
+        [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
+        // Bound each page independently so every recorded page survives.
+        if (snapshot.length>4200) {
+            NSRange cut=[snapshot rangeOfString:@"\n" options:NSBackwardsSearch range:NSMakeRange(0,4200)];
+            [report appendString:[snapshot substringToIndex:cut.location==NSNotFound?4200:cut.location]];
+            [report appendString:@"\n[本页候选已精简]\n"];
+        } else [report appendString:snapshot];
     }
     [self copyReport:report];
 }

@@ -59,13 +59,28 @@ static BOOL isSodaSettings(UIView *v) {
     }
     return NO;
 }
+static BOOL soda22(void) {
+    return [NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"];
+}
+static BOOL discoveryHeader(UIView *v, UIWindow *w) {
+    if (!soda22() || !v.superview) return NO;
+    NSString *n=NSStringFromClass(v.class).lowercaseString;
+    if (!nameHas(n,@[@"pagebar",@"pagingmenu",@"pagemenu",@"segment",@"categorybar",@"tabstrip",@"tabbar"])) return NO;
+    CGRect r=[v convertRect:v.bounds toView:w];
+    if (r.size.height<28 || r.size.height>64 || r.size.width<w.bounds.size.width*0.65 || CGRectGetMinY(r)<55 || CGRectGetMaxY(r)>220) return NO;
+    // Only within the observed discovery paging container, not arbitrary tab bars.
+    for (UIView *p=v.superview;p && p!=w;p=p.superview)
+        if ([NSStringFromClass(p.class) isEqualToString:@"DanceUIParchment.PagingView"]) return YES;
+    return NO;
+}
 static NSString *moduleFor(UIView *v,UIWindow *w) {
     if ([v isKindOfClass:UIWindow.class] || [v isKindOfClass:UIImageView.class] ||
         [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIScrollView.class] ||
         [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UISwitch.class]) return nil;
     NSString *n=NSStringFromClass(v.class).lowercaseString;
     BOOL verifiedPageBar=[n isEqualToString:@"bncommonadapter.stpagebar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.SlideTabBarFrameView"] && [NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"];
-    if ([n hasPrefix:@"sg"] || [n containsString:@"tabbar"] || [n containsString:@"itemcontainer"]) return nil;
+    BOOL discovery=discoveryHeader(v,w);
+    if ([n hasPrefix:@"sg"] || ([n containsString:@"tabbar"] && !discovery) || [n containsString:@"itemcontainer"]) return nil;
     for (UIView *p=v.superview;p && p!=w;p=p.superview) {
         if ([p isKindOfClass:UIVisualEffectView.class] || [p isKindOfClass:UITabBar.class] ||
             ([NSStringFromClass(p.class).lowercaseString containsString:@"tabbar"] && !(verifiedPageBar && p==v.superview))) return nil;
@@ -74,6 +89,7 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if (isSodaSettings(v)) return nil;
     CGRect r=[v convertRect:v.bounds toView:w];
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
+    if (discovery) return @"navigation";
     if (verifiedPageBar && r.size.height>=32 && r.size.height<=60 && r.size.width>=w.bounds.size.width*0.8) return @"navigation";
     if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
     if ([v isKindOfClass:UISearchBar.class] || nameHas(n,@[@"searchbar",@"searchbox",@"searchfield",@"searchinput"])) return @"search";
