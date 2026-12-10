@@ -5,7 +5,7 @@
 #import <math.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#define SG_VERSION @"0.4.4"
+#define SG_VERSION @"0.5.0"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -282,7 +282,7 @@ static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
     return sgStatus(bar,[NSString stringWithFormat:@"已保留原底栏：%@",reason]);
 }
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
-    if (!sgOption(@"SodaGlass.native",YES)) return sgStatus(bar,@"原生底栏已关闭");
+    if (!sgOption(@"SodaGlass.experimentalProxy",NO)) return sgStatus(bar,@"原生底栏已关闭");
     if ([objc_getAssociatedObject(bar,&sgProxyRetry) doubleValue]>CACurrentMediaTime()) return NO;
     UIView *parent=bar.superview;
     if (!parent || !sgVisibleIn(bar,bar.window)) return sgStatus(bar,@"宿主底栏当前不可见");
@@ -502,6 +502,7 @@ static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
         CGFloat radius = sgParam(@"SodaGlass.radius", 24, 10, 36), alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
         if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
         if (fabs(glass.layer.cornerRadius-radius)>0.01) glass.layer.cornerRadius=radius;
+        glass.layer.cornerCurve=kCACornerCurveContinuous;
         if (fabs(glass.alpha-alpha)>0.01) glass.alpha=alpha;
 }
 static IMP lunaLayout;
@@ -575,6 +576,35 @@ static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
         if (!custom && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
     }
 }
+static char sgHostLens;
+static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
+    UIView *lens=objc_getAssociatedObject(glass,&sgHostLens);
+    if (![bar isKindOfClass:UITabBar.class]) { [lens removeFromSuperview]; return; }
+    NSMutableArray<UIControl *> *controls=[NSMutableArray array];
+    sgFindESTabControls(bar,controls,0);
+    NSUInteger index=sgHostSelection((UITabBar *)bar);
+    if (controls.count!=5 || index>=5) { [lens removeFromSuperview]; return; }
+    [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
+        CGFloat x=CGRectGetMidX([a convertRect:a.bounds toView:bar]), y=CGRectGetMidX([b convertRect:b.bounds toView:bar]);
+        return x<y ? NSOrderedAscending : x>y ? NSOrderedDescending : NSOrderedSame;
+    }];
+    CGRect r=[controls[index] convertRect:controls[index].bounds toView:glass.contentView];
+    r=CGRectIntersection(CGRectInset(r,3,3),CGRectInset(glass.contentView.bounds,3,3));
+    if (CGRectIsEmpty(r) || CGRectIsNull(r)) { [lens removeFromSuperview]; return; }
+    if (!lens) {
+        lens=[UIView new]; lens.userInteractionEnabled=NO; lens.accessibilityElementsHidden=YES;
+        lens.backgroundColor=[UIColor.whiteColor colorWithAlphaComponent:0.13];
+        lens.layer.cornerCurve=kCACornerCurveContinuous;
+        objc_setAssociatedObject(glass,&sgHostLens,lens,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL fresh=lens.superview!=glass.contentView;
+    if (fresh) [glass.contentView addSubview:lens];
+    if (fresh || !CGRectEqualToRect(lens.frame,r)) {
+        void (^change)(void)=^{ lens.frame=r; lens.layer.cornerRadius=CGRectGetHeight(r)*0.5; };
+        if (fresh || UIAccessibilityIsReduceMotionEnabled()) change();
+        else [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:change completion:nil];
+    }
+}
 static void sgApplyESTabBar(UIView *bar) {
     if ([objc_getAssociatedObject(bar, &sgApplying) boolValue]) return;
     objc_setAssociatedObject(bar, &sgApplying, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -608,7 +638,13 @@ static void sgApplyESTabBar(UIView *bar) {
             break;
         }
         if (!exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
-        if (!native || !sgApplyNativeProxy((UITabBar *)bar)) sgRestoreProxy(bar);
+        if (!native || !sgOption(@"SodaGlass.experimentalProxy",NO) || !sgApplyNativeProxy((UITabBar *)bar)) {
+            if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
+            sgUpdateHostLens(bar, glass);
+            sgStatus(bar, exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径");
+        } else {
+            [objc_getAssociatedObject(glass,&sgHostLens) removeFromSuperview];
+        }
     } @finally {
         objc_setAssociatedObject(bar, &sgApplying, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -727,12 +763,12 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0 ? 3 : section==1 ? 2 : 2; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"外观",@"运行状态",@"维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section==0) return @"原生底栏无法安全接管时自动回退。稳定性版本暂停歌曲卡片和播放信息同步。";
+    if (section==0) return @"默认保留汽水原底栏与播放按钮，系统玻璃负责材质。实验替换模式可选。";
     if (section==1) return @"当前版本仅适配汽水音乐 22.0.0，不修改账户、音频或付费逻辑。";
     return @"恢复仅删除 SodaGlass 自身的偏好设置。";
 }
 - (void)changed:(UISwitch *)sender {
-    NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.native",@"SodaGlass.mini"];
+    NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.experimentalProxy",@"SodaGlass.mini"];
     if (sender.tag<0 || sender.tag>=3) return;
     [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:keys[sender.tag]];
     if (self.hostWindow) sgRefresh(self.hostWindow);
@@ -742,12 +778,12 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
     if (path.section==0) {
-        NSArray *titles=@[@"启用 SodaGlass",@"原生悬浮底栏",@"悬浮歌曲卡片"];
-        NSArray *subtitles=@[@"全局外观开关",@"系统 UIKit 负责选中效果",@"暂时停用 · 稳定性修复"];
-        NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.native",@"SodaGlass.mini"];
+        NSArray *titles=@[@"启用 SodaGlass",@"实验：替换系统底栏",@"悬浮歌曲卡片"];
+        NSArray *subtitles=@[@"全局外观开关",@"默认关闭；默认保留宿主底栏交互",@"暂时停用 · 稳定性修复"];
+        NSArray *keys=@[@"SodaGlass.enabled",@"SodaGlass.experimentalProxy",@"SodaGlass.mini"];
         cell.textLabel.text=titles[path.row]; cell.detailTextLabel.text=subtitles[path.row];
         UISwitch *toggle=[UISwitch new]; toggle.tag=path.row;
-        toggle.on=path.row==2 ? NO : sgOption(keys[path.row],YES);
+        toggle.on=path.row==2 ? NO : sgOption(keys[path.row],path.row==0);
         toggle.enabled=path.row!=2 && (path.row==0 || sgEnabled());
         [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=toggle;
