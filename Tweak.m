@@ -1083,8 +1083,8 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
     if(path.section==5 && path.row==1) {
-        UIWindow *w=self.hostWindow; SGDebug *dbg=[SGDebug new]; dbg.window=w;
-        [self dismissViewControllerAnimated:YES completion:^{ [dbg installPicker]; }];
+        UIWindow *w=self.hostWindow; id dbg=[NSClassFromString(@"SGDebug") new]; [dbg setValue:w forKey:@"window"];
+        [self dismissViewControllerAnimated:YES completion:^{ if([dbg respondsToSelector:@selector(installPicker)]) [dbg performSelector:@selector(installPicker)]; }];
     } else if(path.section==5 && path.row==2) {
         UIWindow *w=self.hostWindow; [self dismissViewControllerAnimated:YES completion:^{ sgCopyUnifiedDiagnosis(w); }];
     } else if(path.section==5 && path.row==0) {
