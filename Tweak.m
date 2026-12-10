@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.2"
+#define SG_VERSION @"1.0.3"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -769,6 +769,8 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     }
 }
 
+static void sgCopyUnifiedDiagnosis(UIWindow *w);
+
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
 @end
@@ -781,7 +783,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 - (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 5; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?2:section==1?SGThemeKeys().count:section==2?3:section==3?2:2;
+    return section==0?2:section==1?SGThemeKeys().count:section==2?3:section==3?1:1;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"总开关",@"全局模块",@"玻璃材质与参数",@"运行诊断",@"维护"][section];
@@ -829,22 +831,21 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
             slider.continuous=NO; [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=slider;
         }
     } else if(path.section==3) {
-        cell.textLabel.text=path.row==0?@"实际生效日志":@"宿主与版本";
-        cell.detailTextLabel.text=path.row==0?@"点击复制：请求状态、命中、材质挂载、疑似遮挡": [NSString stringWithFormat:@"%@ / %@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
+        cell.textLabel.text=@"一键诊断并复制";
+        cell.detailTextLabel.text=@"自动汇总环境、模块状态、近期页面与底栏层级";
         cell.detailTextLabel.numberOfLines=0; if(path.row==0) cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     } else {
-        cell.textLabel.text=path.row==0?@"复制兼容性报告":@"恢复默认设置"; cell.selectionStyle=UITableViewCellSelectionStyleDefault;
-        if(path.row==1) cell.textLabel.textColor=UIColor.systemRedColor;
+        cell.textLabel.text=@"恢复默认设置"; cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+        if(path.row==0) cell.textLabel.textColor=UIColor.systemRedColor;
     }
     return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if((path.section==3 && path.row==0)||(path.section==4 && path.row==0)) {
-        UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@\n底栏 requested=%d status=%@\n%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,sgTabEnabled(),sgLastStatus,SGThemeReport()];
-        UIAlertController *notice=[UIAlertController alertControllerWithTitle:@"已复制" message:@"请在目标页面使用长按菜单复制即时诊断；此处是最近一次扫描结果。" preferredStyle:UIAlertControllerStyleAlert];
-        [notice addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:notice animated:YES completion:nil];
-    } else if(path.section==4 && path.row==1) {
+    if(path.section==3 && path.row==0) {
+        UIWindow *w=self.hostWindow;
+        [self dismissViewControllerAnimated:YES completion:^{ sgCopyUnifiedDiagnosis(w); }];
+    } else if(path.section==4 && path.row==0) {
         for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
         SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [tableView reloadData];
     }
@@ -866,7 +867,7 @@ static void sgDiagScan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *out, NS
     NSString *n=NSStringFromClass(v.class).lowercaseString;
     BOOL named=sgIsESTabBar(v) || [v isKindOfClass:UITabBar.class] || [n containsString:@"tabbar"] || [n containsString:@"bottomtab"] || objc_getAssociatedObject(v,&lunaTarget);
     BOOL bottom=r.size.width>=w.bounds.size.width*0.65 && r.size.height>=25 && r.size.height<=160 && CGRectGetMaxY(r)>=CGRectGetMaxY(w.bounds)-120 && CGRectGetMinY(r)<CGRectGetMaxY(w.bounds);
-    if (named || (bottom && !v.hidden && v.alpha>0.01)) [out addObject:v];
+    if (sgIsESTabBar(v) || [v isKindOfClass:UITabBar.class] || objc_getAssociatedObject(v,&sgGlass) || (sgVisibleIn(v,w) && (named || bottom) && ![n containsString:@"visualeffect"] && ![n containsString:@"tabbaritem"] && ![n containsString:@"tabbutton"])) [out addObject:v];
     for (UIView *child in v.subviews) sgDiagScan(child,w,out,depth+1,budget);
 }
 static NSString *sgDiagSnapshot(UIWindow *w) {
@@ -890,10 +891,12 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
         for (NSUInteger i=0;i<4 && p.superview;i++,p=p.superview) {
             UIView *parent=p.superview;
             [s appendFormat:@" parent %@\n",sgDiagNode(parent,w)];
+            // Only overlapping siblings of the candidate itself, not repeated ancestors.
+            if (i!=0) continue;
             NSArray *siblings=parent.subviews; NSUInteger pos=[siblings indexOfObjectIdenticalTo:p];
             NSUInteger shown=0;
-            for (NSUInteger j=0;j<siblings.count && shown<10;j++) {
-                UIView *sib=siblings[j]; if (sib==p) continue;
+            for (NSUInteger j=0;j<siblings.count && shown<4;j++) {
+                UIView *sib=siblings[j]; if (sib==p || sib.hidden || sib.alpha<0.01) continue;
                 CGRect overlap=CGRectIntersection([sib convertRect:sib.bounds toView:w],[v convertRect:v.bounds toView:w]);
                 if (CGRectIsEmpty(overlap) || CGRectIsNull(overlap)) continue;
                 shown++; [s appendFormat:@" sibling %@ %@\n",j>pos?@"ABOVE":@"below",sgDiagNode(sib,w)];
@@ -917,12 +920,29 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
     if (!w || w.hidden || !w.rootViewController || w.rootViewController.presentedViewController) return;
     SGThemeRefresh();
     NSString *snapshot=[NSString stringWithFormat:@"%@\n%@",SGThemeReport(),sgDiagSnapshot(w)];
-    if ([snapshot isEqualToString:self.lastSnapshot]) return;
+    if ([snapshot isEqualToString:self.lastSnapshot] || [self.snapshots containsObject:snapshot]) return;
     self.lastSnapshot=snapshot;
-    if (self.snapshots.count>=16) [self.snapshots removeObjectAtIndex:0];
+    if (self.snapshots.count>=6) [self.snapshots removeObjectAtIndex:0];
     [self.snapshots addObject:snapshot];
 }
 - (void)copyReport:(NSString *)report { UIPasteboard.generalPasteboard.string=report; }
+- (void)copyUnified:(UIWindow *)w {
+    [self capture:w];
+    NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),sgLastStatus,SGThemeReport()];
+    NSMutableSet<NSString *> *seen=[NSMutableSet new];
+    for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
+        NSArray<NSString *> *blocks=[snapshot componentsSeparatedByString:@"\nHOST "];
+        [report appendString:@"\n===== PAGE =====\n"];
+        for (NSUInteger i=0;i<blocks.count;i++) {
+            NSString *block=blocks[i];
+            if (i && [seen containsObject:block]) continue;
+            if (report.length+block.length>28000) { [report appendString:@"\n[日志已达到长度上限，保留最近页面]\n"]; [self copyReport:report]; return; }
+            if (i) { [seen addObject:block]; [report appendString:@"\nHOST "]; }
+            [report appendString:block];
+        }
+    }
+    [self copyReport:report];
+}
 - (void)pick:(UITapGestureRecognizer *)g {
     UIWindow *w=self.window;
     CGPoint p=[g locationInView:w];
@@ -959,7 +979,6 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
     UIWindow *w=(UIWindow *)g.view; self.window=w;
     UIViewController *vc=sgPresenter(w); if(!vc || [vc isKindOfClass:UIAlertController.class]) return;
     [self capture:w];
-    NSString *activeLog=[NSString stringWithFormat:@"SodaGlass %@\n底栏 requested=%d status=%@\n%@\n%@",SG_VERSION,sgTabEnabled(),sgLastStatus,SGThemeReport(),sgDiagSnapshot(w)];
     UIAlertController *a=[UIAlertController alertControllerWithTitle:@"SodaGlass" message:@"外观设置与兼容性诊断" preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"插件设置中心" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
@@ -972,7 +991,6 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
         });
     }]];
     [a addAction:[UIAlertAction actionWithTitle:sgEnabled()?@"关闭玻璃":@"开启玻璃" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [[NSUserDefaults standardUserDefaults] setBool:!sgEnabled() forKey:@"SodaGlass.enabled"]; sgRefresh(w); }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"点选组件" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ if(self.picker) [w removeGestureRecognizer:self.picker]; self.picker=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pick:)]; self.picker.cancelsTouchesInView=YES; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if(self.picker) [w addGestureRecognizer:self.picker]; }); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"调整玻璃参数" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
         UIAlertController *b=[UIAlertController alertControllerWithTitle:@"玻璃参数" message:@"边距 / 底部留白 / 圆角 / 不透明度" preferredStyle:UIAlertControllerStyleAlert];
         NSArray *keys=@[@"SodaGlass.inset",@"SodaGlass.lift",@"SodaGlass.radius",@"SodaGlass.alpha"];
@@ -982,22 +1000,14 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
         [b addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
     }]];
-    [a addAction:[UIAlertAction actionWithTitle:self.recording?@"停止自动诊断":@"开始自动诊断" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
-        self.recording=!self.recording;
-        if (self.recording) { [self.snapshots removeAllObjects]; self.lastSnapshot=nil; self.recordWindow=w; }
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"复制实际生效日志" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [self copyReport:activeLog]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"复制底栏诊断日志" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
-        self.recording=NO;
-        [self copyReport:[NSString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n%@",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,[self.snapshots componentsJoinedByString:@"\n===== PAGE =====\n"]]];
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"复制全部报告" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self copyReport:[self.reports componentsJoinedByString:@"\n---\n"]];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"一键诊断并复制" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [self copyUnified:w]; }]];
     [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){SGThemeReset(); for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [vc presentViewController:a animated:YES completion:nil];
 }
 @end
 static SGDebug *debugger;
+static void sgCopyUnifiedDiagnosis(UIWindow *w) { [debugger copyUnified:w]; }
 static void sgAttach(UIWindow *w) {
     if (!w || objc_getAssociatedObject(w,&sgGesture)) return;
     UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc] initWithTarget:debugger action:@selector(menu:)];
@@ -1035,8 +1045,16 @@ __attribute__((constructor)) static void sgInit(void) {
                 }
             }
             static CFTimeInterval lastThemeScan=0;
-            if (debugger.recording) [debugger capture:debugger.recordWindow];
-            else if (CACurrentMediaTime()-lastThemeScan>=3.0) { lastThemeScan=CACurrentMediaTime(); SGThemeRefresh(); }
+            if (CACurrentMediaTime()-lastThemeScan>=3.0) {
+                lastThemeScan=CACurrentMediaTime();
+                UIWindow *active=nil;
+                for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                    if (scene.activationState!=UISceneActivationStateForegroundActive || ![scene isKindOfClass:UIWindowScene.class]) continue;
+                    for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow && !w.hidden) { active=w; break; }
+                    if (active) break;
+                }
+                if (active && sgEnabled()) [debugger capture:active]; else SGThemeRefresh();
+            }
             // No periodic media metadata accesses in the stability build.
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) { sgInstallESTab(); sgAttach(n.object); } }];
