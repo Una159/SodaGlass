@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.16"
+#define SG_VERSION @"1.0.17"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -975,31 +975,68 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title=@"SodaGlass";
-    self.tableView.backgroundColor=UIColor.systemGroupedBackgroundColor;
+    self.tableView.backgroundColor=UIColor.clearColor;
+    self.view.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.separatorInset=UIEdgeInsetsMake(0,58,0,16);
+    self.tableView.separatorColor=[UIColor.separatorColor colorWithAlphaComponent:.28];
+    if (@available(iOS 15.0,*)) self.tableView.sectionHeaderTopPadding=18;
+    if (@available(iOS 13.0,*)) {
+        UINavigationBarAppearance *nav=[UINavigationBarAppearance new];
+        [nav configureWithTransparentBackground];
+        nav.backgroundEffect=SGThemeEffect();
+        nav.backgroundColor=UIColor.clearColor;
+        self.navigationController.navigationBar.standardAppearance=nav;
+        self.navigationController.navigationBar.scrollEdgeAppearance=nav;
+        self.navigationController.navigationBar.compactAppearance=nav;
+    }
     [self setupStudioHeader];
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
 }
 - (void)setupStudioHeader {
-    CGFloat width=self.view.bounds.size.width;
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,190)];
-    UIView *hero=[[UIView alloc] initWithFrame:CGRectMake(16,14,MAX(0,width-32),158)];
-    hero.layer.cornerRadius=28; hero.layer.cornerCurve=kCACornerCurveContinuous; hero.clipsToBounds=YES;
-    CAGradientLayer *gradient=[CAGradientLayer layer]; gradient.frame=hero.bounds;
-    gradient.colors=@[(id)[UIColor colorWithRed:.20 green:.34 blue:1 alpha:1].CGColor,(id)[UIColor colorWithRed:.58 green:.25 blue:.96 alpha:1].CGColor,(id)[UIColor colorWithRed:.12 green:.78 blue:.88 alpha:1].CGColor];
-    gradient.startPoint=CGPointMake(0,0); gradient.endPoint=CGPointMake(1,1); [hero.layer addSublayer:gradient];
-    NSInteger style=[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.studioStyle"];
-    if(style==0) {
-        CABasicAnimation *flow=[CABasicAnimation animationWithKeyPath:@"colors"];
-        flow.toValue=@[(id)[UIColor colorWithRed:.08 green:.76 blue:.92 alpha:1].CGColor,(id)[UIColor colorWithRed:.45 green:.28 blue:1 alpha:1].CGColor,(id)[UIColor colorWithRed:.96 green:.30 blue:.62 alpha:1].CGColor];
-        flow.duration=5.5; flow.autoreverses=YES; flow.repeatCount=HUGE_VALF; [gradient addAnimation:flow forKey:@"sgStudioFlow"];
-    } else if(style==2) gradient.opacity=.72;
-    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
-    glass.frame=CGRectInset(hero.bounds,12,12); glass.layer.cornerRadius=22; glass.layer.cornerCurve=kCACornerCurveContinuous; glass.clipsToBounds=YES; [hero addSubview:glass];
-    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(20,18,glass.bounds.size.width-40,38)]; title.text=@"SodaGlass Studio"; title.textColor=UIColor.whiteColor; title.font=[UIFont systemFontOfSize:28 weight:UIFontWeightBold]; [glass.contentView addSubview:title];
-    UILabel *sub=[[UILabel alloc] initWithFrame:CGRectMake(20,58,glass.bounds.size.width-40,48)]; sub.text=@"Liquid Glass · 汽水音乐 22.0.0\n外观、组件与规则控制中心"; sub.numberOfLines=2; sub.textColor=[UIColor colorWithWhite:1 alpha:.78]; sub.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium]; [glass.contentView addSubview:sub];
-    UILabel *badge=[[UILabel alloc] initWithFrame:CGRectMake(20,112,108,24)]; badge.text=@"  1.0.16  LIVE"; badge.textColor=UIColor.whiteColor; badge.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightSemibold]; badge.backgroundColor=[UIColor colorWithWhite:1 alpha:.16]; badge.layer.cornerRadius=12; badge.clipsToBounds=YES; [glass.contentView addSubview:badge];
-    [header addSubview:hero]; self.tableView.tableHeaderView=header;
+    CGFloat width=MAX(self.view.bounds.size.width, UIScreen.mainScreen.bounds.size.width);
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,184)];
+    header.backgroundColor=UIColor.clearColor;
+
+    UIVisualEffect *effect=SGThemeEffect();
+    if(!effect) effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
+    UIVisualEffectView *hero=[[UIVisualEffectView alloc] initWithEffect:effect];
+    hero.frame=CGRectMake(18,14,MAX(0,width-36),150);
+    hero.layer.cornerRadius=30;
+    hero.layer.cornerCurve=kCACornerCurveContinuous;
+    hero.layer.masksToBounds=YES;
+    hero.userInteractionEnabled=YES;
+
+    UIView *sheen=[[UIView alloc] initWithFrame:hero.bounds];
+    sheen.userInteractionEnabled=NO;
+    sheen.backgroundColor=[UIColor.whiteColor colorWithAlphaComponent:.035];
+    sheen.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    [hero.contentView addSubview:sheen];
+
+    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(24,22,hero.bounds.size.width-48,38)];
+    title.text=@"SodaGlass Studio";
+    title.textColor=UIColor.labelColor;
+    title.font=[UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+    [hero.contentView addSubview:title];
+
+    UILabel *sub=[[UILabel alloc] initWithFrame:CGRectMake(24,62,hero.bounds.size.width-48,44)];
+    sub.text=@"Liquid Glass · 汽水音乐 22.0.0\n外观、组件与规则控制中心";
+    sub.numberOfLines=2;
+    sub.textColor=UIColor.secondaryLabelColor;
+    sub.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    [hero.contentView addSubview:sub];
+
+    UILabel *badge=[[UILabel alloc] initWithFrame:CGRectMake(24,112,112,24)];
+    badge.text=@"  1.0.17  LIVE";
+    badge.textColor=UIColor.labelColor;
+    badge.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightSemibold];
+    badge.backgroundColor=[UIColor.tertiarySystemFillColor colorWithAlphaComponent:.55];
+    badge.layer.cornerRadius=12;
+    badge.layer.cornerCurve=kCACornerCurveContinuous;
+    badge.clipsToBounds=YES;
+    [hero.contentView addSubview:badge];
+
+    [header addSubview:hero];
+    self.tableView.tableHeaderView=header;
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
@@ -1017,6 +1054,16 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text=title; cell.detailTextLabel.text=detail; cell.detailTextLabel.numberOfLines=2;
     if(@available(iOS 13.0,*)){ cell.imageView.image=[UIImage systemImageNamed:symbol]; cell.imageView.tintColor=UIColor.systemBlueColor; }
+    cell.backgroundColor=UIColor.clearColor;
+    UIVisualEffect *effect=SGThemeEffect();
+    if(!effect) effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
+    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:effect];
+    glass.userInteractionEnabled=NO;
+    glass.backgroundColor=UIColor.clearColor;
+    cell.backgroundView=glass;
+    UIView *selected=[UIView new];
+    selected.backgroundColor=[UIColor.tertiarySystemFillColor colorWithAlphaComponent:.30];
+    cell.selectedBackgroundView=selected;
     return cell;
 }
 - (void)changed:(UISwitch *)sender {
