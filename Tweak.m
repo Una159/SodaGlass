@@ -971,6 +971,103 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
 @end
+@implementation SGSettingsController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title=@"SodaGlass";
+    self.tableView.backgroundColor=UIColor.systemGroupedBackgroundColor;
+    self.tableView.separatorInset=UIEdgeInsetsMake(0,58,0,16);
+    [self setupStudioHeader];
+    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
+}
+- (void)setupStudioHeader {
+    CGFloat width=self.view.bounds.size.width;
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,190)];
+    UIView *hero=[[UIView alloc] initWithFrame:CGRectMake(16,14,MAX(0,width-32),158)];
+    hero.layer.cornerRadius=28; hero.layer.cornerCurve=kCACornerCurveContinuous; hero.clipsToBounds=YES;
+    CAGradientLayer *gradient=[CAGradientLayer layer]; gradient.frame=hero.bounds;
+    gradient.colors=@[(id)[UIColor colorWithRed:.20 green:.34 blue:1 alpha:1].CGColor,(id)[UIColor colorWithRed:.58 green:.25 blue:.96 alpha:1].CGColor,(id)[UIColor colorWithRed:.12 green:.78 blue:.88 alpha:1].CGColor];
+    gradient.startPoint=CGPointMake(0,0); gradient.endPoint=CGPointMake(1,1); [hero.layer addSublayer:gradient];
+    NSInteger style=[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.studioStyle"];
+    if(style==0) {
+        CABasicAnimation *flow=[CABasicAnimation animationWithKeyPath:@"colors"];
+        flow.toValue=@[(id)[UIColor colorWithRed:.08 green:.76 blue:.92 alpha:1].CGColor,(id)[UIColor colorWithRed:.45 green:.28 blue:1 alpha:1].CGColor,(id)[UIColor colorWithRed:.96 green:.30 blue:.62 alpha:1].CGColor];
+        flow.duration=5.5; flow.autoreverses=YES; flow.repeatCount=HUGE_VALF; [gradient addAnimation:flow forKey:@"sgStudioFlow"];
+    } else if(style==2) gradient.opacity=.72;
+    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    glass.frame=CGRectInset(hero.bounds,12,12); glass.layer.cornerRadius=22; glass.layer.cornerCurve=kCACornerCurveContinuous; glass.clipsToBounds=YES; [hero addSubview:glass];
+    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(20,18,glass.bounds.size.width-40,38)]; title.text=@"SodaGlass Studio"; title.textColor=UIColor.whiteColor; title.font=[UIFont systemFontOfSize:28 weight:UIFontWeightBold]; [glass.contentView addSubview:title];
+    UILabel *sub=[[UILabel alloc] initWithFrame:CGRectMake(20,58,glass.bounds.size.width-40,48)]; sub.text=@"Liquid Glass · 汽水音乐 22.0.0\n外观、组件与规则控制中心"; sub.numberOfLines=2; sub.textColor=[UIColor colorWithWhite:1 alpha:.78]; sub.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium]; [glass.contentView addSubview:sub];
+    UILabel *badge=[[UILabel alloc] initWithFrame:CGRectMake(20,112,108,24)]; badge.text=@"  1.0.16  LIVE"; badge.textColor=UIColor.whiteColor; badge.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightSemibold]; badge.backgroundColor=[UIColor colorWithWhite:1 alpha:.16]; badge.layer.cornerRadius=12; badge.clipsToBounds=YES; [glass.contentView addSubview:badge];
+    [header addSubview:hero]; self.tableView.tableHeaderView=header;
+}
+- (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?4:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?3:2; }
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"Studio",@"外观与页面组件",@"玻璃材质",@"底栏",@"隐藏与精简",@"规则与诊断",@"维护"][section]; }
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if(section==0) return @"动态氛围、原生玻璃、极简静态三种 Studio 外观可即时切换。";
+    if(section==1) return @"按已识别的原生组件应用效果；未命中的模块不会强行修改页面。";
+    if(section==3) return @"保留汽水原始 ESTabBar 事件链；隐藏后剩余标签自动居中，至少保留一个入口。";
+    if(section==4) return @"只改变界面可见性，不删除数据。隐藏整个底栏后仍可双指长按打开 SodaGlass。";
+    if(section==5) return @"组件索引将二进制静态分析与真机目标对应；诊断仅采集界面结构。";
+    return nil;
+}
+- (UITableViewCell *)baseCell:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
+    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    cell.textLabel.text=title; cell.detailTextLabel.text=detail; cell.detailTextLabel.numberOfLines=2;
+    if(@available(iOS 13.0,*)){ cell.imageView.image=[UIImage systemImageNamed:symbol]; cell.imageView.tintColor=UIColor.systemBlueColor; }
+    return cell;
+}
+- (void)changed:(UISwitch *)sender {
+    NSString *key=nil;
+    if(sender.tag<3) key=@[@"SodaGlass.enabled",@"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy"][sender.tag];
+    else if(sender.tag>=100 && sender.tag<100+SGThemeKeys().count) key=[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[sender.tag-100]];
+    else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
+    else if(sender.tag>=400 && sender.tag<405){ NSUInteger i=sender.tag-400; if(sender.on && sgVisibleTabIndices().count<=1){ sender.on=NO; return; } key=sgHideTabKey(i); }
+    if(!key) return; [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:key];
+    if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self.tableView reloadData];
+}
+- (void)parameter:(UIControl *)sender {
+    if([sender isKindOfClass:UISegmentedControl.class]){
+        NSString *key=sender.tag==210?@"SodaGlass.studioStyle":@"SodaGlass.material";
+        [NSUserDefaults.standardUserDefaults setInteger:((UISegmentedControl *)sender).selectedSegmentIndex forKey:key];
+        if(sender.tag==210) [self setupStudioHeader];
+    } else if([sender isKindOfClass:UISlider.class]) [NSUserDefaults.standardUserDefaults setFloat:((UISlider *)sender).value forKey:sender.tag==201?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha"];
+    if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh();
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell=nil;
+    if(path.section==0 && path.row==0){
+        cell=[self baseCell:@"Studio 界面风格" detail:@"动态氛围 / 原生玻璃 / 极简静态" symbol:@"wand.and.stars"];
+        UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"动态",@"玻璃",@"静态"]]; seg.tag=210; seg.selectedSegmentIndex=MAX(0,MIN(2,[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.studioStyle"])); [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=seg;
+    } else if(path.section==0){
+        NSUInteger i=path.row-1; NSArray *titles=@[@"启用 SodaGlass",@"底栏透明化",@"悬浮液态玻璃"]; NSArray *details=@[@"插件总开关",@"保留原始布局并清理底色",@"悬浮材质容器，保留原始点击链"]; NSArray *symbols=@[@"sparkles",@"rectangle.bottomthird.inset.filled",@"drop.fill"];
+        cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]]; UISwitch *sw=[UISwitch new]; sw.tag=i; NSString *key=@[@"SodaGlass.enabled",@"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy"][i]; sw.on=sgOption(key,i!=2); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+    } else if(path.section==1){
+        cell=[self baseCell:SGThemeTitles()[path.row] detail:@"跟随当前页面自动识别并应用" symbol:@"square.3.layers.3d"]; UISwitch *sw=[UISwitch new]; sw.tag=100+path.row; sw.on=sgOption([@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+    } else if(path.section==2){
+        if(path.row==0){ cell=[self baseCell:@"材质风格" detail:@"标准 / 通透 / 磨砂" symbol:@"circle.lefthalf.filled"]; UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"标准",@"通透",@"磨砂"]]; seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"]?:@2) integerValue])); [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=seg; }
+        else { cell=[self baseCell:path.row==1?@"全局圆角":@"全局不透明度" detail:path.row==1?@"控制材质容器圆角":@"控制材质透明程度" symbol:path.row==1?@"square.roundedbottom":@"circle.dotted"]; UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,140,36)]; slider.tag=200+path.row; slider.minimumValue=path.row==1?8:.4; slider.maximumValue=path.row==1?48:1; slider.value=sgParam(path.row==1?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha",path.row==1?24:1,slider.minimumValue,slider.maximumValue); slider.continuous=NO; [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=slider; }
+    } else if(path.section==3){
+        NSArray *titles=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"隐藏我的"]; cell=[self baseCell:titles[path.row] detail:@"隐藏后其余标签自动重排" symbol:@"rectangle.bottomthird.inset.filled"]; UISwitch *sw=[UISwitch new]; sw.tag=400+path.row; sw.on=sgOption(sgHideTabKey(path.row),NO); sw.enabled=sw.on||sgVisibleTabIndices().count>1; [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+    } else if(path.section==4){
+        NSArray *titles=@[@"隐藏整个底栏",@"隐藏金币挂件",@"隐藏听歌时长卡片"]; NSArray *symbols=@[@"rectangle.slash",@"dollarsign.circle",@"clock"]; cell=[self baseCell:titles[path.row] detail:@"可随时恢复" symbol:symbols[path.row]]; UISwitch *sw=[UISwitch new]; sw.tag=300+path.row; sw.on=sgOption(@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][path.row],NO); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+    } else if(path.section==5){
+        NSArray *titles=@[@"组件索引",@"深度点选诊断",@"一键完整诊断并复制"]; NSArray *details=@[@"二进制类、Swift 类型、selector 与真机目标映射",@"关闭设置后点选目标控件",@"导出页面、布局、事件与最近点选结果"]; NSArray *symbols=@[@"shippingbox",@"scope",@"doc.on.doc"]; cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]]; cell.selectionStyle=UITableViewCellSelectionStyleDefault; if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+    } else {
+        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.16 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
+    }
+    if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"]; if(!cell.selectionStyle) cell.selectionStyle=UITableViewCellSelectionStyleNone; return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
+    [tableView deselectRowAtIndexPath:path animated:YES];
+    if(path.section==5 && path.row==1){ UIWindow *w=self.hostWindow; id dbg=[NSClassFromString(@"SGDebug") new]; [dbg setValue:w forKey:@"window"]; [self dismissViewControllerAnimated:YES completion:^{ if([dbg respondsToSelector:@selector(installPicker)]) [dbg performSelector:@selector(installPicker)]; }]; }
+    else if(path.section==5 && path.row==2){ UIWindow *w=self.hostWindow; [self dismissViewControllerAnimated:YES completion:^{ sgCopyUnifiedDiagnosis(w); }]; }
+    else if(path.section==5 && path.row==0){ UIAlertController *a=[UIAlertController alertControllerWithTitle:@"组件索引" message:@"二进制静态组件索引将与 Deep Inspector 真机结果合并，作为后续指令驱动修改的主要定位依据。" preferredStyle:UIAlertControllerStyleAlert]; [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]]; [self presentViewController:a animated:YES completion:nil]; }
+    else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
+}
+@end
 /* Read-only snapshots: only UIKit class names, geometry and presentation state. */
 static NSString *sgDiagNode(UIView *v, UIWindow *w) {
     UIColor *bg=v.backgroundColor;
