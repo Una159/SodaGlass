@@ -150,13 +150,13 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
             for (id obj in original) {
                 if (obj==NSNull.null) { [a addObject:obj]; continue; }
                 UINavigationBarAppearance *p=[obj copy];
-                p.backgroundColor=UIColor.clearColor; p.backgroundImage=nil; p.backgroundEffect=SGThemeEffect();
+                p.backgroundColor=UIColor.clearColor; p.backgroundImage=nil; p.backgroundEffect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
                 [a addObject:p];
             }
             navSet(bar,a);
             s.navApplied=navValues(bar); s.material=mode;
         }
-        if ([navValues(bar) isEqual:s.navApplied]) { bump(module,@"applied"); if (bar.standardAppearance.backgroundEffect) bump(module,@"material"); } else bump(module,@"covered");
+        if ([navValues(bar) isEqual:s.navApplied]) { bump(module,@"applied"); if (bar.standardAppearance.backgroundEffect) { bump(module,@"material"); bump(module,@"blur"); } } else bump(module,@"covered");
         return;
     }
     if (!s.pane) {
@@ -178,7 +178,7 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
     if (fabs(s.pane.layer.cornerRadius-radius)>0.01) s.pane.layer.cornerRadius=radius;
     if (fabs(s.pane.alpha-alpha)>0.01) s.pane.alpha=alpha;
     bump(module,@"applied");
-    if (s.pane.effect && s.pane.superview==v && !s.pane.hidden && s.pane.alpha>0.01) bump(module,@"material");
+    if (s.pane.effect && s.pane.superview==v && !s.pane.hidden && s.pane.alpha>0.01) { bump(module,@"material"); bump(module,[s.pane.effect isKindOfClass:UIBlurEffect.class]?@"blur":@"glass"); }
     if (blocked(v,s.pane)) bump(module,@"covered");
 }
 static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,NSUInteger depth) {
@@ -218,7 +218,7 @@ void SGThemeRefresh(void) {
         NSMutableString *report=[NSMutableString stringWithFormat:@"global requested=%d material=%ld windows=%lu scanRemaining=%lu\n",pref(@"SodaGlass.enabled",YES),(long)style(),(unsigned long)windows,(unsigned long)budget];
         for (NSString *key in SGThemeKeys()) {
             NSMutableDictionary *d=counts[key];
-            [report appendFormat:@"%@ requested=%d matched=%lu applied=%lu material=%lu suspectCovered=%lu deferred=%lu\n",key,SGThemeEnabled(key),(unsigned long)[d[@"matched"] unsignedIntegerValue],(unsigned long)[d[@"applied"] unsignedIntegerValue],(unsigned long)[d[@"material"] unsignedIntegerValue],(unsigned long)[d[@"covered"] unsignedIntegerValue],(unsigned long)[d[@"deferred"] unsignedIntegerValue]];
+            [report appendFormat:@"%@ requested=%d matched=%lu applied=%lu material=%lu glass=%lu blur=%lu suspectCovered=%lu deferred=%lu\n",key,SGThemeEnabled(key),(unsigned long)[d[@"matched"] unsignedIntegerValue],(unsigned long)[d[@"applied"] unsignedIntegerValue],(unsigned long)[d[@"material"] unsignedIntegerValue],(unsigned long)[d[@"glass"] unsignedIntegerValue],(unsigned long)[d[@"blur"] unsignedIntegerValue],(unsigned long)[d[@"covered"] unsignedIntegerValue],(unsigned long)[d[@"deferred"] unsignedIntegerValue]];
         }
         lastReport=report;
     } @finally { running=NO; }

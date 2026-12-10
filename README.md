@@ -58,3 +58,5 @@ MIT 许可证。
 - Central UIGlassEffect with blur fallback; reversible appearance changes; bounded scans, no global UIView layout hook.
 - Two-finger long press → 复制实际生效日志: per-module requested/matched/applied/material/suspectCovered/deferred counts and tab hierarchy. Material attachment is not a pixel-level success guarantee. Automatic multi-page snapshots remain available.
 - Original bottom bar interactions are preserved by default. Experimental proxy remains opt-in.
+
+Native UINavigationBar uses a type-safe UIBlurEffect appearance fallback; diagnostics distinguish attached UIGlassEffect panes from blur. Custom navigation containers may use UIGlassEffect.
