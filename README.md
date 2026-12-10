@@ -51,3 +51,10 @@ MIT 许可证。
 
 ## 0.5.1
 双指长按 → 开始自动诊断 → 逐页停留约3秒 → 复制底栏诊断日志。只记录视图类名、布局与材质状态，不改变外观逻辑。
+
+## 1.0.0 — Global theme engine (device validation pending)
+- Independent tab, navigation, search, playback, card, menu, list and settings switches; global material, radius and opacity settings.
+- Runtime classification of visible UIKit / named host components; exact coverage depends on host hierarchy. No Mach-O rewriting, account, audio or subscription changes.
+- Central UIGlassEffect with blur fallback; reversible appearance changes; bounded scans, no global UIView layout hook.
+- Two-finger long press → 复制实际生效日志: per-module requested/matched/applied/material/suspectCovered/deferred counts and tab hierarchy. Material attachment is not a pixel-level success guarantee. Automatic multi-page snapshots remain available.
+- Original bottom bar interactions are preserved by default. Experimental proxy remains opt-in.

@@ -1,0 +1,241 @@
+#import "SGTheme.h"
+#import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+#import <math.h>
+
+static NSArray<NSString *> *keys;
+static NSArray<NSString *> *titles;
+static NSMapTable<UIView *,id> *states;
+static NSMutableDictionary *counts;
+static NSString *lastReport=@"尚未进行全局扫描";
+static BOOL running,queued,installed;
+static IMP originalAppear;
+NSArray<NSString *> *SGThemeKeys(void) {
+    if (!keys) keys=@[@"tab",@"navigation",@"search",@"playback",@"cards",@"menus",@"lists",@"settings"];
+    return keys;
+}
+NSArray<NSString *> *SGThemeTitles(void) {
+    if (!titles) titles=@[@"底部导航",@"顶部导航",@"搜索控件",@"播放控件",@"歌曲卡片",@"弹窗菜单",@"列表面板",@"设置界面"];
+    return titles;
+}
+static BOOL pref(NSString *key,BOOL fallback) {
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:key];
+    return [value isKindOfClass:NSNumber.class]?[value boolValue]:fallback;
+}
+BOOL SGThemeEnabled(NSString *key) {
+    return pref(@"SodaGlass.enabled",YES) && pref([@"SodaGlass.module." stringByAppendingString:key],YES);
+}
+static NSInteger style(void) { return MAX(0,MIN(2,[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.material"])); }
+static CGFloat number(NSString *key,CGFloat fallback,CGFloat lo,CGFloat hi) {
+    id v=[NSUserDefaults.standardUserDefaults objectForKey:key];
+    return [v isKindOfClass:NSNumber.class]?MAX(lo,MIN(hi,[v doubleValue])):fallback;
+}
+UIVisualEffect *SGThemeEffect(void) {
+    Class cls=NSClassFromString(@"UIGlassEffect"); SEL make=NSSelectorFromString(@"effectWithStyle:");
+    if (style()!=2 && [cls respondsToSelector:make]) {
+        UIVisualEffect *eff=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,make,style());
+        if (eff) return eff;
+    }
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+}
+@interface SGThemeState : NSObject
+@property(nonatomic,strong) UIVisualEffectView *pane;
+@property(nonatomic,strong) UIColor *oldBackground;
+@property(nonatomic,copy) NSString *module;
+@property(nonatomic,assign) NSInteger material;
+@property(nonatomic,strong) NSArray *navOriginal;
+@property(nonatomic,strong) NSArray *navApplied;
+@end
+@implementation SGThemeState
+@end
+static BOOL nameHas(NSString *name,NSArray *words) {
+    for (NSString *word in words) if ([name containsString:word]) return YES;
+    return NO;
+}
+static BOOL isSodaSettings(UIView *v) {
+    for (UIResponder *r=v;r;r=r.nextResponder) {
+        if ([NSStringFromClass(r.class) hasPrefix:@"SGSettingsController"]) return YES;
+    }
+    return NO;
+}
+static NSString *moduleFor(UIView *v,UIWindow *w) {
+    if ([v isKindOfClass:UIWindow.class] || [v isKindOfClass:UIImageView.class] ||
+        [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIScrollView.class] ||
+        [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UISwitch.class]) return nil;
+    NSString *n=NSStringFromClass(v.class).lowercaseString;
+    if ([n hasPrefix:@"sg"] || [n containsString:@"tabbar"] || [n containsString:@"itemcontainer"]) return nil;
+    for (UIView *p=v.superview;p && p!=w;p=p.superview) {
+        if ([p isKindOfClass:UIVisualEffectView.class] || [p isKindOfClass:UITabBar.class] ||
+            [NSStringFromClass(p.class).lowercaseString containsString:@"tabbar"]) return nil;
+        if ([states objectForKey:p]) return nil;
+    }
+    if (isSodaSettings(v)) return nil;
+    CGRect r=[v convertRect:v.bounds toView:w];
+    if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
+    if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
+    if ([v isKindOfClass:UISearchBar.class] || nameHas(n,@[@"searchbar",@"searchbox",@"searchfield",@"searchinput"])) return @"search";
+    if ([v isKindOfClass:UISlider.class] || nameHas(n,@[@"playpause",@"playbutton",@"pausebutton",@"playbackcontrol",@"progressslider",@"playercontrol"])) return @"playback";
+    if (nameHas(n,@[@"songcard",@"musiccard",@"trackcard",@"albumcard",@"playlistcard",@"miniplayer",@"nowplayingcard"])) return @"cards";
+    if (nameHas(n,@[@"actionmenu",@"contextmenu",@"actionsheet",@"popover",@"alertcontent",@"dialogcontent",@"popupcontent",@"menupanel"])) return @"menus";
+    if (nameHas(n,@[@"commentcell",@"songcell",@"trackcell",@"musiccell",@"playlistcell",@"commentpanel",@"songlistpanel"])) return @"lists";
+    if (nameHas(n,@[@"settingcell",@"settingscell",@"settingitem",@"settingsitem",@"settingspanel"])) return @"settings";
+    return nil;
+}
+static BOOL visible(UIView *v,UIWindow *w) {
+    if (v!=w && v.window!=w) return NO;
+    for (UIView *p=v;p;p=p.superview) if (p.hidden || p.alpha<0.05 || p.layer.hidden || p.layer.opacity<0.05) return NO;
+    CGRect r=[v convertRect:v.bounds toView:w];
+    return !CGRectIsEmpty(CGRectIntersection(r,w.bounds));
+}
+static NSArray *navValues(UINavigationBar *b) {
+    return @[b.standardAppearance,b.scrollEdgeAppearance?:NSNull.null,b.compactAppearance?:NSNull.null,b.compactScrollEdgeAppearance?:NSNull.null];
+}
+static void navSet(UINavigationBar *b,NSArray *a) {
+    b.standardAppearance=a[0];
+    b.scrollEdgeAppearance=a[1]==NSNull.null?nil:a[1];
+    b.compactAppearance=a[2]==NSNull.null?nil:a[2];
+    b.compactScrollEdgeAppearance=a[3]==NSNull.null?nil:a[3];
+}
+static void restore(UIView *v,SGThemeState *s) {
+    if (s.navOriginal && [v isKindOfClass:UINavigationBar.class]) {
+        // Restore only if the host has not replaced our appearance.
+        UINavigationBar *b=(UINavigationBar *)v;
+        NSArray *current=navValues(b);
+        NSMutableArray *merged=[current mutableCopy];
+        for (NSUInteger i=0;i<4;i++) if ([current[i] isEqual:s.navApplied[i]]) merged[i]=s.navOriginal[i];
+        navSet(b,merged);
+    }
+    if (s.pane) {
+        [s.pane removeFromSuperview];
+        if ([v.backgroundColor isEqual:UIColor.clearColor]) v.backgroundColor=s.oldBackground;
+    }
+    [states removeObjectForKey:v];
+}
+static void bump(NSString *module,NSString *field) {
+    NSMutableDictionary *d=counts[module]; if (!d) { d=[NSMutableDictionary dictionary]; counts[module]=d; }
+    d[field]=@([d[field] unsignedIntegerValue]+1);
+}
+static BOOL blocked(UIView *v,UIView *pane) {
+    // Geometric suspect only, not a pixel-level optical test.
+    if (!pane || pane.superview!=v) return NO;
+    NSArray *children=v.subviews; NSUInteger start=[children indexOfObjectIdenticalTo:pane];
+    if (start==NSNotFound) return YES;
+    for (NSUInteger i=start+1;i<children.count;i++) {
+        UIView *c=children[i]; if (c.hidden || c.alpha<0.9 || [c isKindOfClass:UIControl.class]) continue;
+        CGRect r=CGRectIntersection(c.frame,pane.frame);
+        CGFloat area=pane.bounds.size.width*pane.bounds.size.height;
+        if (area>0 && CGRectGetWidth(r)*CGRectGetHeight(r)>area*0.85 &&
+            c.backgroundColor && CGColorGetAlpha(c.backgroundColor.CGColor)>0.9) return YES;
+    }
+    return NO;
+}
+static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
+    SGThemeState *s=[states objectForKey:v];
+    if (!s && !*mutationBudget) { bump(module,@"deferred"); return; }
+    if (!s) {
+        --*mutationBudget;
+        s=[SGThemeState new]; s.module=module; s.material=-1;
+        [states setObject:s forKey:v];
+    }
+    NSInteger mode=style();
+    if ([v isKindOfClass:UINavigationBar.class]) {
+        UINavigationBar *bar=(UINavigationBar *)v;
+        NSArray *current=navValues(bar);
+        if (!s.navOriginal || s.material!=mode) {
+            NSMutableArray *original=[current mutableCopy];
+            if (s.navApplied) for (NSUInteger i=0;i<4;i++) if ([current[i] isEqual:s.navApplied[i]]) original[i]=s.navOriginal[i];
+            s.navOriginal=original;
+            NSMutableArray *a=[NSMutableArray array];
+            for (id obj in original) {
+                if (obj==NSNull.null) { [a addObject:obj]; continue; }
+                UINavigationBarAppearance *p=[obj copy];
+                p.backgroundColor=UIColor.clearColor; p.backgroundImage=nil; p.backgroundEffect=SGThemeEffect();
+                [a addObject:p];
+            }
+            navSet(bar,a);
+            s.navApplied=navValues(bar); s.material=mode;
+        }
+        if ([navValues(bar) isEqual:s.navApplied]) { bump(module,@"applied"); if (bar.standardAppearance.backgroundEffect) bump(module,@"material"); } else bump(module,@"covered");
+        return;
+    }
+    if (!s.pane) {
+        s.oldBackground=v.backgroundColor;
+        s.pane=[[UIVisualEffectView alloc] initWithEffect:SGThemeEffect()];
+        s.pane.userInteractionEnabled=NO; s.pane.accessibilityElementsHidden=YES;
+        s.pane.clipsToBounds=YES; s.pane.layer.cornerCurve=kCACornerCurveContinuous;
+        [v insertSubview:s.pane atIndex:0]; s.material=mode;
+    }
+    if (s.pane.superview!=v) [v insertSubview:s.pane atIndex:0];
+    if (s.material!=mode) { s.pane.effect=SGThemeEffect(); s.material=mode; }
+    if (v.backgroundColor && ![v.backgroundColor isEqual:UIColor.clearColor]) {
+        s.oldBackground=v.backgroundColor; v.backgroundColor=UIColor.clearColor;
+    }
+    CGRect r=CGRectInset(v.bounds,1,1);
+    if (!CGRectEqualToRect(r,s.pane.frame)) s.pane.frame=r;
+    CGFloat radius=MIN(r.size.height*0.5,number(@"SodaGlass.globalRadius",24,8,48));
+    CGFloat alpha=number(@"SodaGlass.globalAlpha",1,0.4,1);
+    if (fabs(s.pane.layer.cornerRadius-radius)>0.01) s.pane.layer.cornerRadius=radius;
+    if (fabs(s.pane.alpha-alpha)>0.01) s.pane.alpha=alpha;
+    bump(module,@"applied");
+    if (s.pane.effect && s.pane.superview==v && !s.pane.hidden && s.pane.alpha>0.01) bump(module,@"material");
+    if (blocked(v,s.pane)) bump(module,@"covered");
+}
+static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,NSUInteger depth) {
+    if (!*budget || depth>35 || !visible(v,w)) return;
+    --*budget;
+    BOOL tabApplied=NO,tabMaterial=NO;
+    if (SGThemeTabProbe(v,&tabApplied,&tabMaterial)) { bump(@"tab",@"matched"); if(tabApplied) bump(@"tab",@"applied"); if(tabMaterial) bump(@"tab",@"material"); return; }
+    NSString *module=moduleFor(v,w);
+    SGThemeState *s=[states objectForKey:v];
+    if (s && (![s.module isEqual:module] || !SGThemeEnabled(s.module))) { restore(v,s); s=nil; }
+    if (module) {
+        bump(module,@"matched");
+        if (SGThemeEnabled(module)) apply(v,module,mutations);
+    }
+    // Do not layer additional effects inside a decorated container.
+    if (module && [states objectForKey:v]) return;
+    for (UIView *c in [v.subviews copy]) walk(c,w,budget,mutations,depth+1);
+}
+void SGThemeRefresh(void) {
+    if (![NSThread isMainThread] || running) return;
+    running=YES;
+    @try {
+        if (!states) states=[NSMapTable weakToStrongObjectsMapTable];
+        counts=[NSMutableDictionary dictionary];
+        for (UIView *v in states.keyEnumerator.allObjects) {
+            SGThemeState *s=[states objectForKey:v];
+            if (!SGThemeEnabled(s.module) || !v.window) restore(v,s);
+        }
+        NSUInteger budget=5000, mutations=40, windows=0;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState!=UISceneActivationStateForegroundActive) continue;
+            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+                if (!w.isKeyWindow || w.hidden) continue;
+                windows++; walk(w,w,&budget,&mutations,0);
+            }
+        }
+        NSMutableString *report=[NSMutableString stringWithFormat:@"global requested=%d material=%ld windows=%lu scanRemaining=%lu\n",pref(@"SodaGlass.enabled",YES),(long)style(),(unsigned long)windows,(unsigned long)budget];
+        for (NSString *key in SGThemeKeys()) {
+            NSMutableDictionary *d=counts[key];
+            [report appendFormat:@"%@ requested=%d matched=%lu applied=%lu material=%lu suspectCovered=%lu deferred=%lu\n",key,SGThemeEnabled(key),(unsigned long)[d[@"matched"] unsignedIntegerValue],(unsigned long)[d[@"applied"] unsignedIntegerValue],(unsigned long)[d[@"material"] unsignedIntegerValue],(unsigned long)[d[@"covered"] unsignedIntegerValue],(unsigned long)[d[@"deferred"] unsignedIntegerValue]];
+        }
+        lastReport=report;
+    } @finally { running=NO; }
+}
+NSString *SGThemeReport(void) { return lastReport; }
+static void appeared(UIViewController *vc,SEL cmd,BOOL animated) {
+    ((void(*)(id,SEL,BOOL))originalAppear)(vc,cmd,animated);
+    if (queued) return; queued=YES;
+    dispatch_async(dispatch_get_main_queue(),^{ queued=NO; SGThemeRefresh(); });
+}
+void SGThemeInstall(void) {
+    if (installed) return; installed=YES;
+    Method m=class_getInstanceMethod(UIViewController.class,@selector(viewDidAppear:));
+    if (m) { originalAppear=method_getImplementation(m); method_setImplementation(m,(IMP)appeared); }
+}
+void SGThemeReset(void) {
+    for (NSString *key in SGThemeKeys()) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass.module." stringByAppendingString:key]];
+    for (NSString *key in @[@"material",@"globalRadius",@"globalAlpha"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
+    for (UIView *v in states.keyEnumerator.allObjects) restore(v,[states objectForKey:v]);
+}
