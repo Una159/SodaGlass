@@ -814,11 +814,16 @@ static void sgApplyESTabBar(UIView *bar) {
         // With all five tabs visible, keep the verified ESTabBarItemContainer controls themselves.
         // A proxy is needed only when hiding/reflowing tabs.
         BOOL needsProxy = sgVisibleTabIndices().count < 5;
-        sgDecorateESTabControls(bar, floatingGlass && !needsProxy);
+        BOOL directItemGlass = floatingGlass && native && !needsProxy;
+        sgDecorateESTabControls(bar, directItemGlass);
+        // Five visible tabs: the five verified ESTabBarItemContainer controls ARE the glass surface.
+        // Do not leave a second full-width/shared capsule behind them.
+        if (glass && directItemGlass) glass.hidden = YES;
         if (!native || !needsProxy || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
-            sgUpdateHostLens(bar, glass);
-            sgStatus(bar, exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径");
+            if (!directItemGlass) sgUpdateHostLens(bar, glass);
+            else [objc_getAssociatedObject(glass,&sgHostLens) removeFromSuperview];
+            sgStatus(bar, directItemGlass ? @"5 个原始按钮单项液态玻璃：保留原事件链" : (exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径"));
         } else {
             [objc_getAssociatedObject(glass,&sgHostLens) removeFromSuperview];
         }
