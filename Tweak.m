@@ -983,7 +983,8 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     if (@available(iOS 13.0,*)) {
         UINavigationBarAppearance *nav=[UINavigationBarAppearance new];
         [nav configureWithTransparentBackground];
-        nav.backgroundEffect=SGThemeEffect();
+        UIVisualEffect *navEffect=SGThemeEffect();
+        nav.backgroundEffect=[navEffect isKindOfClass:UIBlurEffect.class] ? (UIBlurEffect *)navEffect : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
         nav.backgroundColor=UIColor.clearColor;
         self.navigationController.navigationBar.standardAppearance=nav;
         self.navigationController.navigationBar.scrollEdgeAppearance=nav;
