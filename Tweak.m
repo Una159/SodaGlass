@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.9"
+#define SG_VERSION @"1.0.10"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -168,6 +168,17 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
 @property(nonatomic,copy) NSArray<UIControl *> *hostControls;
 @property(nonatomic,copy) NSArray<UITabBarItem *> *hostItems;
 @end
+static NSString *sgHideTabKey(NSUInteger i) { return [NSString stringWithFormat:@"SodaGlass.hide.tab.%lu",(unsigned long)i]; }
+static NSArray<NSNumber *> *sgVisibleTabIndices(void) {
+    NSMutableArray *indices=[NSMutableArray array];
+    for (NSUInteger i=0;i<5;i++) if (i==4 || !sgOption(sgHideTabKey(i),NO)) [indices addObject:@(i)];
+    if (indices.count<2) [indices insertObject:@0 atIndex:0];
+    return indices;
+}
+static UITabBarItem *sgProxyItemForHost(SGNativeProxyBar *proxy,NSUInteger index) {
+    for (UITabBarItem *item in proxy.items) if ((NSUInteger)item.tag==index) return item;
+    return nil;
+}
 static NSUInteger sgHostSelection(UITabBar *bar) {
     if (!bar.selectedItem) return NSNotFound;
     return [bar.items indexOfObjectIdenticalTo:bar.selectedItem];
@@ -185,7 +196,8 @@ static UIControlEvents sgHostEvent(UIControl *control) {
     return insets;
 }
 - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
-    NSUInteger index = [self.items indexOfObjectIdenticalTo:item];
+    if (![self.items containsObject:item]) return;
+    NSUInteger index = (NSUInteger)item.tag;
     UITabBar *host = self.hostBar;
     if (!host || ![objc_getAssociatedObject(host,&sgProxyActive) boolValue] || index >= self.hostControls.count || index >= self.hostItems.count || index >= host.items.count ||
         host.items[index] != self.hostItems[index]) return;
@@ -195,7 +207,7 @@ static UIControlEvents sgHostEvent(UIControl *control) {
         [control sendActionsForControlEvents:event];
     // The app may reject selection or use the center slot to play/pause.
     NSUInteger selected = sgHostSelection(host);
-    if (selected < self.items.count) self.selectedItem = self.items[selected];
+    self.selectedItem = sgProxyItemForHost(self,selected);
     [host setNeedsLayout];
 }
 @end
@@ -268,16 +280,19 @@ static NSString *sgProxyProblem(SGNativeProxyBar *proxy) {
     sgVisibleLabels(proxy,proxy,labels,0);
     NSUInteger count=0;
     for (UITabBarItem *item in proxy.items) if (item.title.length && [labels containsObject:item.title]) count++;
-    if (count!=5) return [NSString stringWithFormat:@"系统标签尚未绘制 %lu/5",(unsigned long)count];
+    NSUInteger expected=proxy.items.count;
+    if (expected<2 || expected>5 || count!=expected) return [NSString stringWithFormat:@"系统标签尚未绘制 %lu/%lu",(unsigned long)count,(unsigned long)expected];
     // The parent must actually route touches into the new bar. Never synthesize a touch.
     CGFloat row=MAX(28,proxy.bounds.size.height-proxy.safeAreaInsets.bottom);
     NSUInteger hits=0;
-    for (NSUInteger i=0;i<5;i++) {
-        CGPoint point=CGPointMake(proxy.bounds.size.width*(i+0.5)/5,row*0.5);
+    CGRect platter=CGRectMake(0,0,proxy.bounds.size.width,row);
+    for (UIView *child in proxy.subviews) if ([NSStringFromClass(child.class) isEqual:@"UIKit._UITabBarItemPlatterView"]) { platter=[child convertRect:child.bounds toView:proxy]; break; }
+    for (NSUInteger i=0;i<expected;i++) {
+        CGPoint point=CGPointMake(CGRectGetMinX(platter)+CGRectGetWidth(platter)*(i+0.5)/expected,CGRectGetMidY(platter));
         UIView *hit=[proxy.superview hitTest:[proxy convertPoint:point toView:proxy.superview] withEvent:nil];
         if (hit && hit!=proxy && [hit isDescendantOfView:proxy]) hits++;
     }
-    if (hits!=5) return [NSString stringWithFormat:@"系统标签触摸路由 %lu/5",(unsigned long)hits];
+    if (hits!=expected) return [NSString stringWithFormat:@"系统标签触摸路由 %lu/%lu",(unsigned long)hits,(unsigned long)expected];
     return nil;
 }
 static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
@@ -292,7 +307,7 @@ static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
         if (![NSStringFromClass(child.class) isEqualToString:@"UIKit._UITabBarItemPlatterView"]) continue;
         if (!sgVisibleIn(child,proxy)) continue;
         CGRect r=[child convertRect:child.bounds toView:bar];
-        if (CGRectGetWidth(r)<bar.bounds.size.width*0.65 || CGRectGetWidth(r)>bar.bounds.size.width ||
+        if (CGRectGetWidth(r)<MIN(bar.bounds.size.width*0.65,proxy.items.count*44.0) || CGRectGetWidth(r)>bar.bounds.size.width ||
             CGRectGetHeight(r)<40 || CGRectGetHeight(r)>80 || !CGRectContainsRect(CGRectInset(bar.bounds,-1,-1),r)) continue;
         if (!CGRectEqualToRect(glass.frame,r)) glass.frame=r;
         glass.layer.cornerRadius=CGRectGetHeight(r)*0.5;
@@ -351,7 +366,10 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         objc_setAssociatedObject(bar,&sgProxyKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [parent insertSubview:proxy aboveSubview:bar];
     }
-    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,bar.items)) {
+    NSArray *visibleIndices=sgVisibleTabIndices();
+    NSMutableArray *currentIndices=[NSMutableArray array];
+    for (UITabBarItem *item in proxy.items) [currentIndices addObject:@(item.tag)];
+    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,bar.items) || ![currentIndices isEqual:visibleIndices]) {
         needsValidation=YES;
         // Restore the old controls before binding replacements.
         NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
@@ -363,7 +381,8 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         NSMutableArray *items = [NSMutableArray array];
         NSArray *fallback = @[@"square.grid.2x2", @"waveform", @"music.note", @"gift", @"person.crop.circle"];
         NSArray *labels = @[@"发现", @"听抖音", @"音乐", @"福利", @"我的"];
-        for (NSUInteger i=0;i<5;i++) {
+        for (NSNumber *index in visibleIndices) {
+            NSUInteger i=index.unsignedIntegerValue;
             UITabBarItem *source = bar.items[i];
             UIImage *image = source.image ?: [UIImage systemImageNamed:fallback[i]];
             UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[i]
@@ -373,8 +392,9 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         }
         [proxy setItems:items animated:NO];
     }
-    for (NSUInteger i=0;i<5;i++) {
-        UITabBarItem *source = bar.items[i], *item = proxy.items[i];
+    for (UITabBarItem *item in proxy.items) {
+        NSUInteger i=(NSUInteger)item.tag;
+        UITabBarItem *source = bar.items[i];
         if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
         if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
         if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
@@ -382,8 +402,8 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         if (item.enabled!=source.enabled) item.enabled=source.enabled;
     }
     NSUInteger selected=sgHostSelection(bar);
-    if (selected < proxy.items.count && proxy.selectedItem != proxy.items[selected])
-        proxy.selectedItem=proxy.items[selected];
+    UITabBarItem *selectedProxy=sgProxyItemForHost(proxy,selected);
+    if (proxy.selectedItem!=selectedProxy) proxy.selectedItem=selectedProxy;
     // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
     if (proxy.superview!=parent) { needsValidation=YES; [parent insertSubview:proxy aboveSubview:bar]; }
     CGRect frame=[bar convertRect:bar.bounds toView:parent];
@@ -406,7 +426,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     // Keep the shared material behind the proxy; UIKit supplies only its native selection UI.
     if (glass.hidden) glass.hidden=NO;
     BOOL aligned=sgAlignProxyGlass(bar,proxy);
-    sgStatus(bar,aligned?@"原生 UIKit 交互 + 对齐共享玻璃：5/5 标签通过检查":@"原生 UIKit 交互 + 共享玻璃：等待尺寸对齐");
+    sgStatus(bar,aligned?[NSString stringWithFormat:@"原生 UIKit 交互 + 对齐共享玻璃：%lu/%lu 标签通过检查，原始索引=%@",(unsigned long)proxy.items.count,(unsigned long)visibleIndices.count,visibleIndices]:@"原生 UIKit 交互 + 共享玻璃：等待尺寸对齐");
     sgWatchMini(bar);
     if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
@@ -821,15 +841,16 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 6; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?2:section==1?SGThemeKeys().count:section==2?3:section==3?1:section==5?3:1;
+    return section==0?2:section==1?SGThemeKeys().count:section==2?3:section==3?1:section==5?3:section==6?5:1;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总开关",@"全局模块",@"玻璃材质与参数",@"运行诊断",@"维护",@"界面隐藏（可恢复）"][section];
+    return @[@"总开关",@"全局模块",@"玻璃材质与参数",@"运行诊断",@"维护",@"界面隐藏（可恢复）",@"底栏功能管理"][section];
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if(section==1) return @"仅适配识别到的组件，不修改账户、音频、付费逻辑。模块未命中会在日志中显示。";
+    if(section==6) return @"仅原生悬浮底栏生效；隐藏后自动排列，至少保留两个入口。当前页被隐藏时不强制跳页。双指长按可恢复。";
     if(section==5) return @"隐藏底栏后，通过双指长按打开设置恢复。隐藏功能不删除数据、不改变布局。";
     if(section==2) return @"参数作用于全局材质容器；底栏几何可在长按菜单中单独调整。";
     return nil;
@@ -840,6 +861,11 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     else if(sender.tag==1) key=@"SodaGlass.experimentalProxy";
     else if(sender.tag>=100 && sender.tag<100+SGThemeKeys().count) key=[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[sender.tag-100]];
     else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
+    else if(sender.tag>=400 && sender.tag<404) {
+        NSUInteger i=(NSUInteger)(sender.tag-400);
+        if(sender.on && sgVisibleTabIndices().count<=2) { sender.on=NO; return; }
+        key=sgHideTabKey(i);
+    }
     if (!key) return;
     [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:key];
     if (self.hostWindow) sgRefresh(self.hostWindow);
@@ -872,6 +898,12 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
             slider.value=sgParam(path.row==1?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha",path.row==1?24:1,slider.minimumValue,slider.maximumValue);
             slider.continuous=NO; [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=slider;
         }
+    } else if(path.section==6) {
+        cell.textLabel.text=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"我的（保留入口）"][path.row];
+        UISwitch *toggle=[UISwitch new]; toggle.tag=400+path.row;
+        toggle.on=path.row<4 && sgOption(sgHideTabKey(path.row),NO);
+        toggle.enabled=path.row<4 && (toggle.on || sgVisibleTabIndices().count>2);
+        [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=toggle;
     } else if(path.section==5) {
         cell.textLabel.text=@[@"隐藏整个底栏",@"隐藏金币挂件",@"隐藏听歌时长卡片"][path.row];
         UISwitch *toggle=[UISwitch new]; toggle.tag=300+path.row;
@@ -893,7 +925,7 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
         UIWindow *w=self.hostWindow;
         [self dismissViewControllerAnimated:YES completion:^{ sgCopyUnifiedDiagnosis(w); }];
     } else if(path.section==4 && path.row==0) {
-        for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
+        for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
         SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [tableView reloadData];
     }
 }
@@ -1060,7 +1092,7 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"一键诊断并复制" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [self copyUnified:w]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){SGThemeReset(); for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){SGThemeReset(); for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [vc presentViewController:a animated:YES completion:nil];
 }
