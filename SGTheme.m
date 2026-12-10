@@ -75,6 +75,13 @@ static BOOL discoveryHeader(UIView *v, UIWindow *w) {
         if ([NSStringFromClass(cell.class) isEqualToString:@"DanceUIParchment.PageItemCell"]) return YES;
     return NO;
 }
+static BOOL standaloneSearch(UIView *v,UIWindow *w) {
+    if (!soda22() || !w || ![NSStringFromClass(v.class) isEqual:@"DanceUI._InheritedView"] || ![NSStringFromClass(v.superview.class) containsString:@"V6Search10SearchView"]) return NO;
+    CGRect r=[v convertRect:v.bounds toView:w];
+    if (r.size.width<w.bounds.size.width*0.70 || r.size.width>w.bounds.size.width || r.size.height<30 || r.size.height>48 || CGRectGetMinY(r)<45 || CGRectGetMinY(r)>110) return NO;
+    for (UIView *child in v.subviews) if ([NSStringFromClass(child.class) isEqual:@"DanceUI._UIShapeHitTestingView"]) return YES;
+    return NO;
+}
 static NSString *moduleFor(UIView *v,UIWindow *w) {
     BOOL discovery=discoveryHeader(v,w);
     if ([v isKindOfClass:UIWindow.class] || [v isKindOfClass:UIImageView.class] ||
@@ -92,7 +99,10 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     CGRect r=[v convertRect:v.bounds toView:w];
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
     if (discovery) return @"navigation";
+    if (standaloneSearch(v,w)) return @"search";
     if (soda22()) {
+        if ([n isEqualToString:@"bnscenecontract.bncollectbutton"] && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
+        if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
         if ([n isEqualToString:@"bnuser.menavibar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=38 && r.size.height<=60) return @"navigation";
         if ([n isEqualToString:@"bnuser.librarycell"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.NestedTableView"] && r.size.height>=45 && r.size.height<=120) return @"lists";
         if ([n containsString:@"headerlistendurationview"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=40 && r.size.height<=90) return @"cards";
@@ -163,7 +173,7 @@ static void bump(NSString *module,NSString *field) {
 }
 static BOOL discoverySurface(UIView *v,NSString *module) {
     NSString *n=NSStringFromClass(v.class);
-    return soda22() && (([module isEqual:@"search"] && [n containsString:@"STDiscovery9SearchBar"]) ||
+    return soda22() && (([module isEqual:@"search"] && ([n containsString:@"STDiscovery9SearchBar"] || standaloneSearch(v,v.window))) ||
         ([module isEqual:@"cards"] && [n containsString:@"STDiscovery"] && [n containsString:@"UIHostingCellContentView"]));
 }
 static void discoveryBackgrounds(UIView *host,UIView *node,SGThemeState *s,NSUInteger depth,NSUInteger *remaining) {
