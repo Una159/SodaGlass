@@ -107,13 +107,8 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
         // MeNaviBar is a layout host. Never glass an empty/full-width host; its real controls are handled individually.
         if ([n isEqualToString:@"bnuser.librarycell"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.NestedTableView"] && r.size.height>=45 && r.size.height<=120) return @"lists";
         if ([n containsString:@"headerlistendurationview"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=40 && r.size.height<=90) return @"cards";
-        if ([n isEqualToString:@"bnplay.songtabtitleview"] && r.size.height>=38 && r.size.height<=56 && CGRectGetMinY(r)>=45 && CGRectGetMaxY(r)<=145) return @"navigation";
-        if ([n containsString:@"uihostingcellcontentview"] && [n containsString:@"stdiscovery"] &&
-            [n containsString:@"discoveryfriendlikecell"] && [n containsString:@"chartcell"] &&
-            r.size.width>=100 && r.size.width<=w.bounds.size.width*0.65 && r.size.height>=80 && r.size.height<=240) {
-            for (UIView *p=v.superview;p && p!=w;p=p.superview)
-                if ([NSStringFromClass(p.class) isEqualToString:@"STDiscovery.DiscoveryCollectionView"]) return @"cards";
-        }
+        // SongTabTitleView is a host for title/tab controls, not a glass surface by itself.
+        // Discovery content cards keep their artwork/content material. Do not glass the hosting card itself.
     }
     if ([n isEqualToString:@"danceuiparchment.pageitemcell"] && r.size.height>=32 && r.size.height<=60 && r.size.width>=36 && r.size.width<=180) return @"buttons";
     if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
@@ -123,13 +118,8 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if (nameHas(n,@[@"actionmenu",@"contextmenu",@"actionsheet",@"popover",@"alertcontent",@"dialogcontent",@"popupcontent",@"menupanel"])) return @"menus";
     if (nameHas(n,@[@"commentcell",@"songcell",@"trackcell",@"musiccell",@"playlistcell",@"commentpanel",@"songlistpanel"])) return @"lists";
     if (nameHas(n,@[@"settingcell",@"settingscell",@"settingitem",@"settingsitem",@"settingspanel"])) return @"settings";
-    if ([v isKindOfClass:UIButton.class] && r.size.width<=180 && r.size.height<=64 && r.size.height>=30 && !CGRectIsEmpty(r)) {
-        for (UIView *p=v.superview;p && p!=w;p=p.superview) {
-            NSString *pn=NSStringFromClass(p.class);
-            if ([p isKindOfClass:UIScrollView.class] || [p isKindOfClass:UIControl.class]) break;
-            if ([pn hasPrefix:@"BN"] || [pn hasPrefix:@"STDiscovery."]) return @"buttons";
-        }
-    }
+    // No broad UIButton fallback on Soda 22.0.0: screenshots show many content actions that must retain original material.
+    // Only binary/runtime-confirmed controls above are eligible for individual glass.
     return nil;
 }
 static BOOL visible(UIView *v,UIWindow *w) {
