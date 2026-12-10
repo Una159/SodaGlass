@@ -98,12 +98,13 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if (isSodaSettings(v)) return nil;
     CGRect r=[v convertRect:v.bounds toView:w];
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
-    if (discovery) return @"navigation";
+    // The discovery paging strip is only a locator. Decorate each real PageItemCell instead of the whole strip.
+    if (discovery) return nil;
     if (standaloneSearch(v,w)) return @"search";
     if (soda22()) {
         if ([n isEqualToString:@"bnscenecontract.bncollectbutton"] && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
         if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
-        if ([n isEqualToString:@"bnuser.menavibar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=38 && r.size.height<=60) return @"navigation";
+        // MeNaviBar is a layout host. Never glass an empty/full-width host; its real controls are handled individually.
         if ([n isEqualToString:@"bnuser.librarycell"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.NestedTableView"] && r.size.height>=45 && r.size.height<=120) return @"lists";
         if ([n containsString:@"headerlistendurationview"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=40 && r.size.height<=90) return @"cards";
         if ([n isEqualToString:@"bnplay.songtabtitleview"] && r.size.height>=38 && r.size.height<=56 && CGRectGetMinY(r)>=45 && CGRectGetMaxY(r)<=145) return @"navigation";
@@ -114,7 +115,7 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
                 if ([NSStringFromClass(p.class) isEqualToString:@"STDiscovery.DiscoveryCollectionView"]) return @"cards";
         }
     }
-    if (verifiedPageBar && r.size.height>=32 && r.size.height<=60 && r.size.width>=w.bounds.size.width*0.8) return @"navigation";
+    if ([n isEqualToString:@"danceuiparchment.pageitemcell"] && r.size.height>=32 && r.size.height<=60 && r.size.width>=36 && r.size.width<=180) return @"buttons";
     if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
     if ([v isKindOfClass:UISearchBar.class] || nameHas(n,@[@"searchbar",@"searchbox",@"searchfield",@"searchinput"])) return @"search";
     if ([v isKindOfClass:UISlider.class] || nameHas(n,@[@"playpause",@"playbutton",@"pausebutton",@"playbackcontrol",@"progressslider",@"playercontrol"])) return @"playback";
