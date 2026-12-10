@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.10"
+#define SG_VERSION @"1.0.11"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -189,6 +189,45 @@ static UIControlEvents sgHostEvent(UIControl *control) {
     if (events & UIControlEventPrimaryActionTriggered) return UIControlEventPrimaryActionTriggered;
     return 0;
 }
+// Session-only counters; no text, touch coordinates or account data are exported.
+static NSUInteger sgTapSamples,sgTapHits,sgDelegateCalls,sgForwarded,sgSwitchAttempts,sgSwitchConfirmed,sgSwitchUnconfirmed;
+static IMP sgOriginalWindowEvent;
+static char sgTouchSampleKey;
+static void sgWindowEvent(UIWindow *window,SEL cmd,UIEvent *event) {
+    if (event.type==UIEventTypeTouches && event.allTouches.count==1) {
+        UITouch *touch=event.allTouches.anyObject;
+        if (touch.phase==UITouchPhaseBegan) {
+            objc_setAssociatedObject(touch,&sgTouchSampleKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
+                UITabBar *host=proxy.hostBar;
+                if (proxy.window!=window || proxy.hidden || proxy.alpha<0.05 || ![objc_getAssociatedObject(host,&sgProxyActive) boolValue]) continue;
+                UIView *platter=nil;
+                for (UIView *child in proxy.subviews) if ([NSStringFromClass(child.class) isEqual:@"UIKit._UITabBarItemPlatterView"]) { platter=child; break; }
+                if (!platter) continue;
+                CGPoint p=[touch locationInView:window];
+                if (!CGRectContainsPoint([platter convertRect:platter.bounds toView:window],p)) continue;
+                BOOL hit=touch.view && (touch.view==proxy || [touch.view isDescendantOfView:proxy]);
+                objc_setAssociatedObject(touch,&sgTouchSampleKey,@[@(touch.timestamp),[NSValue valueWithCGPoint:p],@(hit)],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                break;
+            }
+        } else if (touch.phase==UITouchPhaseEnded || touch.phase==UITouchPhaseCancelled) {
+            NSArray *sample=objc_getAssociatedObject(touch,&sgTouchSampleKey);
+            if (sample && touch.phase==UITouchPhaseEnded) {
+                CGPoint a=[sample[1] CGPointValue],b=[touch locationInView:window];
+                if (touch.timestamp-[sample[0] doubleValue]<=0.6 && hypot(a.x-b.x,a.y-b.y)<=12) {
+                    sgTapSamples++; if ([sample[2] boolValue]) sgTapHits++;
+                }
+            }
+            objc_setAssociatedObject(touch,&sgTouchSampleKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    ((void(*)(id,SEL,UIEvent *))sgOriginalWindowEvent)(window,cmd,event);
+}
+static NSString *sgInteractionReport(void) {
+    return [NSString stringWithFormat:@"===== INTERACTION (本次运行/离线) =====\n底栏短触样本=%lu 路由命中=%lu 命中率=%@\nUIKit选择回调=%lu 原事件转发=%lu\n切换请求=%lu 选中确认=%lu 未确认=%lu 待确认=%lu\n说明：路由命中非业务成功；选中确认非页面渲染验证。重复点击不计切换。\n",
+        (unsigned long)sgTapSamples,(unsigned long)sgTapHits,sgTapSamples?[NSString stringWithFormat:@"%.2f%%",100.0*sgTapHits/sgTapSamples]:@"无样本",
+        (unsigned long)sgDelegateCalls,(unsigned long)sgForwarded,(unsigned long)sgSwitchAttempts,(unsigned long)sgSwitchConfirmed,(unsigned long)sgSwitchUnconfirmed,(unsigned long)(sgSwitchAttempts-sgSwitchConfirmed-sgSwitchUnconfirmed)];
+}
 @implementation SGNativeProxyBar
 - (UIEdgeInsets)safeAreaInsets {
     UIEdgeInsets insets = [super safeAreaInsets];
@@ -196,6 +235,7 @@ static UIControlEvents sgHostEvent(UIControl *control) {
     return insets;
 }
 - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
+    sgDelegateCalls++;
     if (![self.items containsObject:item]) return;
     NSUInteger index = (NSUInteger)item.tag;
     UITabBar *host = self.hostBar;
@@ -203,8 +243,19 @@ static UIControlEvents sgHostEvent(UIControl *control) {
         host.items[index] != self.hostItems[index]) return;
     UIControl *control = self.hostControls[index];
     UIControlEvents event = sgHostEvent(control);
-    if (event && control.enabled && [control isDescendantOfView:host])
+    if (event && control.enabled && [control isDescendantOfView:host]) {
+        BOOL switching=sgHostSelection(host)!=index;
+        sgForwarded++;
+        if (switching) sgSwitchAttempts++;
         [control sendActionsForControlEvents:event];
+        if (switching) {
+            __weak UITabBar *weakHost=host;
+            if (sgHostSelection(host)==index) sgSwitchConfirmed++;
+            else dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                if (weakHost && sgHostSelection(weakHost)==index) sgSwitchConfirmed++; else sgSwitchUnconfirmed++;
+            });
+        }
+    }
     // The app may reject selection or use the center slot to play/pause.
     NSUInteger selected = sgHostSelection(host);
     self.selectedItem = sgProxyItemForHost(self,selected);
@@ -1022,6 +1073,7 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
 - (void)copyUnified:(UIWindow *)w {
     [self capture:w];
     NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),sgLastStatus,SGThemeReport()];
+    [report appendString:sgInteractionReport()];
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
@@ -1107,6 +1159,8 @@ static void sgAttach(UIWindow *w) {
 }
 __attribute__((constructor)) static void sgInit(void) {
     if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.soda.music"]) return;
+    Method windowEvent=class_getInstanceMethod(UIWindow.class,@selector(sendEvent:));
+    if (windowEvent) { sgOriginalWindowEvent=method_getImplementation(windowEvent); class_replaceMethod(UIWindow.class,@selector(sendEvent:),(IMP)sgWindowEvent,method_getTypeEncoding(windowEvent)); }
     Method m = class_getInstanceMethod(UITabBar.class, @selector(layoutSubviews));
     if (m) {
         originalLayout=method_getImplementation(m);
