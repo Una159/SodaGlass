@@ -12,11 +12,11 @@ static NSString *lastReport=@"尚未进行全局扫描";
 static BOOL running,queued,installed;
 static IMP originalAppear;
 NSArray<NSString *> *SGThemeKeys(void) {
-    if (!keys) keys=@[@"tab",@"navigation",@"search",@"playback",@"cards",@"menus",@"lists",@"settings"];
+    if (!keys) keys=@[@"tab",@"navigation",@"search",@"playback",@"cards",@"menus",@"lists",@"settings",@"buttons"];
     return keys;
 }
 NSArray<NSString *> *SGThemeTitles(void) {
-    if (!titles) titles=@[@"底部导航",@"顶部导航",@"搜索控件",@"播放控件",@"歌曲卡片",@"弹窗菜单",@"列表面板",@"设置界面"];
+    if (!titles) titles=@[@"底部导航",@"顶部导航",@"搜索控件",@"播放控件",@"歌曲卡片",@"弹窗菜单",@"列表面板",@"设置界面",@"界面按钮"];
     return titles;
 }
 static BOOL pref(NSString *key,BOOL fallback) {
@@ -92,6 +92,9 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
     if (discovery) return @"navigation";
     if (soda22()) {
+        if ([n isEqualToString:@"bnuser.menavibar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=38 && r.size.height<=60) return @"navigation";
+        if ([n isEqualToString:@"bnuser.librarycell"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.NestedTableView"] && r.size.height>=45 && r.size.height<=120) return @"lists";
+        if ([n containsString:@"headerlistendurationview"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=40 && r.size.height<=90) return @"cards";
         if ([n isEqualToString:@"bnplay.songtabtitleview"] && r.size.height>=38 && r.size.height<=56 && CGRectGetMinY(r)>=45 && CGRectGetMaxY(r)<=145) return @"navigation";
         if ([n containsString:@"uihostingcellcontentview"] && [n containsString:@"stdiscovery"] &&
             [n containsString:@"discoveryfriendlikecell"] && [n containsString:@"chartcell"] &&
@@ -108,13 +111,22 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if (nameHas(n,@[@"actionmenu",@"contextmenu",@"actionsheet",@"popover",@"alertcontent",@"dialogcontent",@"popupcontent",@"menupanel"])) return @"menus";
     if (nameHas(n,@[@"commentcell",@"songcell",@"trackcell",@"musiccell",@"playlistcell",@"commentpanel",@"songlistpanel"])) return @"lists";
     if (nameHas(n,@[@"settingcell",@"settingscell",@"settingitem",@"settingsitem",@"settingspanel"])) return @"settings";
+    if ([v isKindOfClass:UIButton.class] && r.size.width<=180 && r.size.height<=64 && r.size.height>=30 && !CGRectIsEmpty(r)) {
+        for (UIView *p=v.superview;p && p!=w;p=p.superview) {
+            NSString *pn=NSStringFromClass(p.class);
+            if ([p isKindOfClass:UIScrollView.class] || [p isKindOfClass:UIControl.class]) break;
+            if ([pn hasPrefix:@"BN"] || [pn hasPrefix:@"STDiscovery."]) return @"buttons";
+        }
+    }
     return nil;
 }
 static BOOL visible(UIView *v,UIWindow *w) {
     if (v!=w && v.window!=w) return NO;
     for (UIView *p=v;p;p=p.superview) if (p.hidden || p.alpha<0.05 || p.layer.hidden || p.layer.opacity<0.05) return NO;
     CGRect r=[v convertRect:v.bounds toView:w];
-    return !CGRectIsEmpty(CGRectIntersection(r,w.bounds));
+    r=CGRectIntersection(r,w.bounds);
+    for (UIView *p=v.superview;p && p!=w;p=p.superview) if (p.clipsToBounds) r=CGRectIntersection(r,[p convertRect:p.bounds toView:w]);
+    return !CGRectIsEmpty(r);
 }
 static NSArray *navValues(UINavigationBar *b) {
     return @[b.standardAppearance,b.scrollEdgeAppearance?:NSNull.null,b.compactAppearance?:NSNull.null,b.compactScrollEdgeAppearance?:NSNull.null];
@@ -221,9 +233,19 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
     if (s.pane.effect && (s.collectionPane ? ((UICollectionView *)v).backgroundView==s.pane : s.pane.superview==v) && !s.pane.hidden && s.pane.alpha>0.01) { bump(module,@"material"); bump(module,[s.pane.effect isKindOfClass:UIBlurEffect.class]?@"blur":@"glass"); }
     if (blocked(v,s.pane)) bump(module,@"covered");
 }
+static NSMapTable<UIView *,NSString *> *hiddenWidgets;
+static NSString *hideKey(UIView *v) {
+    if (!soda22()) return nil;
+    NSString *n=NSStringFromClass(v.class);
+    if ([n isEqualToString:@"STTreasure.CoinWidgetClaimableView"]) return @"SodaGlass.hide.coin";
+    if ([n containsString:@"HeaderListenDurationView"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"]) return @"SodaGlass.hide.duration";
+    return nil;
+}
 static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,NSUInteger depth) {
     if (!*budget || depth>35 || !visible(v,w)) return;
     --*budget;
+    NSString *hide=hideKey(v);
+    if (hide && pref(hide,NO)) { [hiddenWidgets setObject:hide forKey:v]; v.hidden=YES; return; }
     BOOL tabApplied=NO,tabMaterial=NO,tabGlass=NO,tabBlur=NO;
     if (SGThemeTabProbe(v,&tabApplied,&tabMaterial,&tabGlass,&tabBlur)) { bump(@"tab",@"matched"); if(tabApplied) bump(@"tab",@"applied"); if(tabMaterial) bump(@"tab",@"material"); if(tabGlass) bump(@"tab",@"glass"); if(tabBlur) bump(@"tab",@"blur"); return; }
     NSString *module=moduleFor(v,w);
@@ -242,6 +264,8 @@ void SGThemeRefresh(void) {
     running=YES;
     @try {
         if (!states) states=[NSMapTable weakToStrongObjectsMapTable];
+        if (!hiddenWidgets) hiddenWidgets=[NSMapTable weakToStrongObjectsMapTable];
+        for (UIView *v in hiddenWidgets.keyEnumerator.allObjects) { NSString *key=[hiddenWidgets objectForKey:v]; if (!pref(key,NO) || ![hideKey(v) isEqual:key]) { if(v.hidden) v.hidden=NO; [hiddenWidgets removeObjectForKey:v]; } }
         counts=[NSMutableDictionary dictionary];
         for (UIView *v in states.keyEnumerator.allObjects) {
             SGThemeState *s=[states objectForKey:v];
@@ -260,6 +284,7 @@ void SGThemeRefresh(void) {
             NSMutableDictionary *d=counts[key];
             [report appendFormat:@"%@ requested=%d matched=%lu applied=%lu material=%lu glass=%lu blur=%lu suspectCovered=%lu deferred=%lu\n",key,SGThemeEnabled(key),(unsigned long)[d[@"matched"] unsignedIntegerValue],(unsigned long)[d[@"applied"] unsignedIntegerValue],(unsigned long)[d[@"material"] unsignedIntegerValue],(unsigned long)[d[@"glass"] unsignedIntegerValue],(unsigned long)[d[@"blur"] unsignedIntegerValue],(unsigned long)[d[@"covered"] unsignedIntegerValue],(unsigned long)[d[@"deferred"] unsignedIntegerValue]];
         }
+        [report appendFormat:@"hide bottom=%d coin=%d duration=%d activeWidgets=%lu\n",pref(@"SodaGlass.hide.bottom",NO),pref(@"SodaGlass.hide.coin",NO),pref(@"SodaGlass.hide.duration",NO),(unsigned long)hiddenWidgets.count];
         lastReport=report;
     } @finally { running=NO; }
 }
