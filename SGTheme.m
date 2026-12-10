@@ -26,7 +26,7 @@ static BOOL pref(NSString *key,BOOL fallback) {
 BOOL SGThemeEnabled(NSString *key) {
     return pref(@"SodaGlass.enabled",YES) && pref([@"SodaGlass.module." stringByAppendingString:key],YES);
 }
-static NSInteger style(void) { return MAX(0,MIN(2,[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.material"])); }
+static NSInteger style(void) { return MAX(0,MIN(2,[( [NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"] ?: @2 ) integerValue])); }
 static CGFloat number(NSString *key,CGFloat fallback,CGFloat lo,CGFloat hi) {
     id v=[NSUserDefaults.standardUserDefaults objectForKey:key];
     return [v isKindOfClass:NSNumber.class]?MAX(lo,MIN(hi,[v doubleValue])):fallback;
@@ -164,6 +164,7 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
         s.pane=[[UIVisualEffectView alloc] initWithEffect:SGThemeEffect()];
         s.pane.userInteractionEnabled=NO; s.pane.accessibilityElementsHidden=YES;
         s.pane.clipsToBounds=YES; s.pane.layer.cornerCurve=kCACornerCurveContinuous;
+        s.pane.layer.borderWidth=0.5; s.pane.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:0.18].CGColor;
         [v insertSubview:s.pane atIndex:0]; s.material=mode;
     }
     if (s.pane.superview!=v) [v insertSubview:s.pane atIndex:0];
@@ -171,7 +172,9 @@ static void apply(UIView *v,NSString *module,NSUInteger *mutationBudget) {
     if (v.backgroundColor && ![v.backgroundColor isEqual:UIColor.clearColor]) {
         s.oldBackground=v.backgroundColor; v.backgroundColor=UIColor.clearColor;
     }
-    CGRect r=CGRectInset(v.bounds,1,1);
+    CGFloat horizontal=MIN(12,MAX(2,v.bounds.size.width*0.035));
+    CGFloat vertical=MIN(5,MAX(1,v.bounds.size.height*0.06));
+    CGRect r=CGRectInset(v.bounds,horizontal,vertical);
     if (!CGRectEqualToRect(r,s.pane.frame)) s.pane.frame=r;
     CGFloat radius=MIN(r.size.height*0.5,number(@"SodaGlass.globalRadius",24,8,48));
     CGFloat alpha=number(@"SodaGlass.globalAlpha",1,0.4,1);

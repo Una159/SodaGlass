@@ -60,3 +60,6 @@ MIT 许可证。
 - Original bottom bar interactions are preserved by default. Experimental proxy remains opt-in.
 
 Native UINavigationBar uses a type-safe UIBlurEffect appearance fallback; diagnostics distinguish attached UIGlassEffect panes from blur. Custom navigation containers may use UIGlassEffect.
+
+## 1.0.1
+Default compatible floating blur material (existing explicit preferences retained); inset glass panes and subtle rim. Native glass remains selectable. Native navigation bar appearance continues to use the supported blur API. Device validation pending.

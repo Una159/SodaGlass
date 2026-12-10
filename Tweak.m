@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.0"
+#define SG_VERSION @"1.0.1"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -497,7 +497,7 @@ static void sgRestore(UITabBar *bar) {
     objc_setAssociatedObject(bar, &sgOriginal, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static void sgUpdateTabMaterial(UIVisualEffectView *glass) {
-    NSNumber *mode=@([NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.material"]);
+    NSNumber *mode=@([([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"] ?: @2) integerValue]);
     if (![objc_getAssociatedObject(glass,&sgTabMaterial) isEqual:mode]) {
         glass.effect=SGThemeEffect();
         objc_setAssociatedObject(glass,&sgTabMaterial,mode,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -813,7 +813,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
         if(path.row==0) {
             cell.textLabel.text=@"材质";
             UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"标准",@"通透",@"磨砂"]];
-            seg.selectedSegmentIndex=MAX(0,MIN(2,[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.material"]));
+            seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"] ?: @2) integerValue]));
             [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=seg;
         } else {
             cell.textLabel.text=path.row==1?@"全局圆角":@"全局不透明度";
