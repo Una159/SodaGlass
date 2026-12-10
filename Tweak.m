@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.6"
+#define SG_VERSION @"1.0.7"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -937,19 +937,30 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
 @property(nonatomic,strong) UITapGestureRecognizer *picker;
 @property(nonatomic,strong) NSMutableArray<NSString *> *reports;
 @property(nonatomic,strong) NSMutableArray<NSString *> *snapshots;
+@property(nonatomic,strong) NSMutableDictionary<NSString *,NSString *> *tabSnapshots;
 @property(nonatomic,copy) NSString *lastSnapshot;
 @property(nonatomic,weak) UIWindow *recordWindow;
 @property(nonatomic,assign) BOOL recording;
 @end
 @implementation SGDebug
-- (instancetype)init { if ((self=[super init])) { _reports=[NSMutableArray new]; _snapshots=[NSMutableArray new]; } return self; }
+- (instancetype)init { if ((self=[super init])) { _reports=[NSMutableArray new]; _snapshots=[NSMutableArray new]; _tabSnapshots=[NSMutableDictionary new]; } return self; }
 - (void)capture:(UIWindow *)w {
     if (!w || w.hidden || !w.rootViewController || w.rootViewController.presentedViewController) return;
     SGThemeRefresh();
     NSString *snapshot=[NSString stringWithFormat:@"%@\n%@",SGThemeReport(),sgDiagSnapshot(w)];
     if ([snapshot isEqualToString:self.lastSnapshot] || [self.snapshots containsObject:snapshot]) return;
     self.lastSnapshot=snapshot;
-    if (self.snapshots.count>=6) [self.snapshots removeObjectAtIndex:0];
+    NSRange marker=[snapshot rangeOfString:@"TAB selected="];
+    NSString *key=@"other";
+    if (marker.location!=NSNotFound) {
+        NSUInteger offset=NSMaxRange(marker);
+        NSScanner *scanner=[NSScanner scannerWithString:[snapshot substringFromIndex:offset]];
+        NSInteger selected=-1;
+        if ([scanner scanInteger:&selected] && selected>=0 && selected<5) key=[NSString stringWithFormat:@"%ld",(long)selected];
+    }
+    NSString *old=self.tabSnapshots[key];
+    if (old) [self.snapshots removeObject:old];
+    self.tabSnapshots[key]=snapshot;
     [self.snapshots addObject:snapshot];
 }
 - (void)copyReport:(NSString *)report { UIPasteboard.generalPasteboard.string=report; }

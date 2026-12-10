@@ -91,6 +91,15 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     CGRect r=[v convertRect:v.bounds toView:w];
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
     if (discovery) return @"navigation";
+    if (soda22()) {
+        if ([n isEqualToString:@"bnplay.songtabtitleview"] && r.size.height>=38 && r.size.height<=56 && CGRectGetMinY(r)>=45 && CGRectGetMaxY(r)<=145) return @"navigation";
+        if ([n containsString:@"uihostingcellcontentview"] && [n containsString:@"stdiscovery"] &&
+            [n containsString:@"discoveryfriendlikecell"] && [n containsString:@"chartcell"] &&
+            r.size.width>=100 && r.size.width<=w.bounds.size.width*0.65 && r.size.height>=80 && r.size.height<=240) {
+            for (UIView *p=v.superview;p && p!=w;p=p.superview)
+                if ([NSStringFromClass(p.class) isEqualToString:@"STDiscovery.DiscoveryCollectionView"]) return @"cards";
+        }
+    }
     if (verifiedPageBar && r.size.height>=32 && r.size.height<=60 && r.size.width>=w.bounds.size.width*0.8) return @"navigation";
     if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
     if ([v isKindOfClass:UISearchBar.class] || nameHas(n,@[@"searchbar",@"searchbox",@"searchfield",@"searchinput"])) return @"search";
