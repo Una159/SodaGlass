@@ -843,29 +843,7 @@ static UIViewController *sgPresenter(UIWindow *w) {
     return vc;
 }
 
-/* Opt-in picker diagnostics: geometry and class names only. */
-static void sgCollectPointCandidates(UIView *view, UIWindow *window, CGPoint point,
-                                     NSUInteger depth, NSUInteger *budget,
-                                     NSMutableArray<NSString *> *rows) {
-    if (depth > 24 || *budget == 0 || rows.count >= 8 || view.hidden || view.alpha < 0.02) return;
-    --(*budget);
-    CGRect frame = [view convertRect:view.bounds toView:window];
-    BOOL contains = CGRectContainsPoint(frame, point);
-    if (!contains && view.clipsToBounds) return;
-    for (UIView *child in view.subviews.reverseObjectEnumerator) {
-        if (*budget == 0 || rows.count >= 8) break;
-        sgCollectPointCandidates(child, window, point, depth + 1, budget, rows);
-    }
-    CGSize screen = window.bounds.size;
-    BOOL fullScreen = frame.size.width >= 0.95 * screen.width &&
-                      frame.size.height >= 0.95 * screen.height;
-    if (!contains || fullScreen || rows.count >= 8 ||
-        frame.size.width < 10 || frame.size.height < 10) return;
-    [rows addObject:[NSString stringWithFormat:@"%@ %@ parent=%@",
-                     NSStringFromClass(view.class), NSStringFromCGRect(frame),
-                     view.superview ? NSStringFromClass(view.superview.class) : @"-"]];
-}
-
+/* Deep Inspector v3: read-only runtime UI graph. */
 static NSString *sgDeepRole(UIView *v) {
     NSString *n=NSStringFromClass(v.class), *l=n.lowercaseString;
     if ([v isKindOfClass:UIControl.class] || [l containsString:@"button"]) return @"control";
