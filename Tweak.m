@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.1"
+#define SG_VERSION @"1.0.2"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -141,7 +141,7 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     // UIKit's separate full-width background can also cover the material.
     for (UIView *child in [bar.subviews copy]) {
         NSString *name = NSStringFromClass(child.class);
-        if (([name isEqualToString:@"_UIBarBackground"] || [name isEqualToString:@"_UITabBarBackgroundView"]) &&
+        if (child != glass && ([child isKindOfClass:UIVisualEffectView.class] || [name isEqualToString:@"_UIBarBackground"] || [name isEqualToString:@"_UITabBarBackgroundView"]) &&
             sgMatchesBarGeometry(child,bar))
             sgHideESTabBackdrop(bar,child,content);
     }
@@ -324,6 +324,10 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         proxy.tintColor = UIColor.labelColor;
         proxy.unselectedItemTintColor = UIColor.secondaryLabelColor;
         proxy.backgroundColor = UIColor.clearColor;
+        UITabBarAppearance *transparent = [proxy.standardAppearance copy];
+        [transparent configureWithTransparentBackground];
+        proxy.standardAppearance = transparent;
+        proxy.scrollEdgeAppearance = transparent;
         proxy.overrideUserInterfaceStyle=bar.traitCollection.userInterfaceStyle;
         if (!sgProxies) sgProxies=[NSHashTable weakObjectsHashTable];
         [sgProxies addObject:proxy];
@@ -382,8 +386,9 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
             sgProxyHide(bar,child);
     }
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
-    if (!glass.hidden) glass.hidden=YES;
-    sgStatus(bar,@"原生 UIKit 底栏：5/5 标签及触摸路由通过检查");
+    // Keep the shared material behind the proxy; UIKit supplies only its native selection UI.
+    if (glass.hidden) glass.hidden=NO;
+    sgStatus(bar,@"原生 UIKit 交互 + 共享玻璃：5/5 标签通过检查");
     sgWatchMini(bar);
     if (!sgOption(@"SodaGlass.mini",NO)) sgRemoveMini(bar);
     return YES;
@@ -616,7 +621,7 @@ BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material) {
     UIView *proxy=objc_getAssociatedObject(v,&sgProxyKey);
     BOOL proxyActive=[objc_getAssociatedObject(v,&sgProxyActive) boolValue] && proxy.superview && sgVisibleIn(proxy,v.window);
     *applied=(g.superview==v && !g.hidden && g.alpha>0.05) || proxyActive;
-    *material=(*applied && g.effect && !g.hidden);
+    *material=(*applied && g.effect && sgVisibleIn(g,v.window));
     return YES;
 }
 static void sgApplyESTabBar(UIView *bar) {
@@ -651,6 +656,7 @@ static void sgApplyESTabBar(UIView *bar) {
                 sgSuppressBackdrops(bar, group, glass);
             break;
         }
+        if (glass.hidden) glass.hidden=NO;
         if (!exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
         if (!native || !sgOption(@"SodaGlass.experimentalProxy",NO) || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
