@@ -592,7 +592,9 @@ static void sgApplyESTabBar(UIView *bar) {
         }
         if (!native || !needsProxy || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (SGTabBarFeatureProxyBar((UITabBar *)bar)) sgRestoreProxy(bar);
-            if (glass && floatingGlass) SGTabBarFeatureUpdateSelectionLens((UITabBar *)bar, glass, YES);
+            if (glass) SGTabBarFeatureUpdateSelectionLens((UITabBar *)bar, glass, floatingGlass && native);
+            // Proxy teardown can unhide the shared glass; match the requested mode.
+            if (glass && !floatingGlass) SGTabBarFeatureSetSharedGlassVisible(glass,NO);
             sgStatus(bar, floatingGlass && !needsProxy ? @"悬浮整块液态玻璃 + 原始按钮 + 选中 Lens" : (exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径"));
         } else {
             SGTabBarFeatureUpdateSelectionLens((UITabBar *)bar, glass, NO);
