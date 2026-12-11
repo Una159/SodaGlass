@@ -9,6 +9,7 @@
 #import "Sources/Diagnostics/SGDiagnostics.h"
 #import "Sources/Settings/SGSettingsController.h"
 #import "Sources/App/SGAppEntry.h"
+#import "Sources/Native/TabBar/SGNativeTabBar.h"
 
 #define SG_VERSION SGPluginVersion
 static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
@@ -27,19 +28,13 @@ static void sgRefresh(UIView *v);
 
 static char sgUserHiddenBar;
 static char sgOriginal, sgGlass, sgPendingLayout, sgTabMaterial;
-static IMP originalLayout, estLayout;
-static Class estClass;
+static IMP originalLayout;
 static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey, sgProxyHidden, sgProxyActive, sgProxyRetry;
 static NSHashTable<UITabBar *> *sgProxies;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
 static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
 static BOOL sgTabEnabled(void) { return SGThemeEnabled(@"tab"); }
-static BOOL sgIsESTabBar(UIView *view) {
-    NSString *name = NSStringFromClass(view.class);
-    return [name isEqualToString:@"ESTabBarController_swift.ESTabBar"] ||
-           [name isEqualToString:@"_TtC24ESTabBarController_swift8ESTabBar"] ||
-           (estClass && [view isKindOfClass:estClass]);
-}
+static BOOL sgIsESTabBar(UIView *view) { return SGNativeTabBarIsHost(view); }
 // Keep weak view references: no ownership of host view trees.
 static NSMapTable *sgViewMap(UIView *bar, const void *key) {
     NSMapTable *map = objc_getAssociatedObject(bar, key);
@@ -101,17 +96,7 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
     }
 }
 // These four object fields and contentView are verified in SchubertAppStore 22.0.0.
-static UIView *sgESTabField(UIView *bar, const char *name, Class expected) {
-    if (!estClass || ![bar isKindOfClass:estClass]) return nil;
-    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"]) return nil;
-    Ivar ivar = class_getInstanceVariable(estClass, name);
-    if (!ivar) return nil;
-    ptrdiff_t offset = ivar_getOffset(ivar);
-    if (offset < 0 || (size_t)offset + sizeof(id) > class_getInstanceSize(bar.class)) return nil;
-    id obj = object_getIvar(bar, ivar);
-    if (![obj isKindOfClass:expected] || ![obj isDescendantOfView:bar]) return nil;
-    return obj;
-}
+static UIView *sgESTabField(UIView *bar, const char *name, Class expected) {\n    return SGNativeTabBarObjectField(bar,name,expected,@\"22.0.0\");\n}
 static UIView *sgDirectRoot(UIView *view, UIView *bar) {
     if (!view || ![view isDescendantOfView:bar]) return nil;
     while (view.superview && view.superview != bar) view = view.superview;
@@ -847,27 +832,9 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
     ((void (*)(id,SEL))originalLayout)(bar, cmd);
     if ([bar isKindOfClass:SGNativeProxyBar.class]) return;
     if (sgIsESTabBar(bar)) {
-        if (!estLayout) sgScheduleESTab(bar);
         return;
     }
     // Unrelated UIKit bars are not part of the verified five-tab host.
-}
-static void sgESTabLayout(UIView *bar, SEL cmd) {
-    ((void (*)(id,SEL))estLayout)(bar, cmd);
-    sgScheduleESTab(bar);
-}
-static void sgInstallESTab(void) {
-    if (estClass) return;
-    Class cls = NSClassFromString(@"ESTabBarController_swift.ESTabBar");
-    if (!cls) cls = objc_getClass("_TtC24ESTabBarController_swift8ESTabBar");
-    if (!cls || ![cls isSubclassOfClass:UITabBar.class]) return;
-    Method m = class_getInstanceMethod(cls, @selector(layoutSubviews));
-    if (!m) return;
-    IMP imp = method_getImplementation(m);
-    estClass = cls;
-    if (imp == (IMP)sgLayout) return; // inherited UIKit hook already handles it
-    estLayout = imp;
-    class_replaceMethod(cls, @selector(layoutSubviews), (IMP)sgESTabLayout, method_getTypeEncoding(m));
 }
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) { sgCustom(v); if (objc_getAssociatedObject(v,&sgGlass)) sgClearColor(v,v); }
@@ -932,7 +899,7 @@ __attribute__((constructor)) static void sgInit(void) {
         class_replaceMethod(UITabBar.class,@selector(layoutSubviews),(IMP)sgLayout,method_getTypeEncoding(m));
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        sgInstallESTab();
+        SGNativeTabBarInstall(^(UIView *tabBar){ sgScheduleESTab(tabBar); });
         Class container=NSClassFromString(@"LunaTabBarContainerController");
         SEL layout=@selector(viewDidLayoutSubviews);
         Method method=container ? class_getInstanceMethod(container,layout) : NULL;
