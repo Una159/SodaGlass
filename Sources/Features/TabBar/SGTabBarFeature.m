@@ -200,3 +200,49 @@ void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView) {
     }
     objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+
+static char SGTabBarConfirmedBackdropColorsKey;
+
+static void SGTabBarFeatureClearConfirmedColor(UITabBar *hostBar, UIView *view) {
+    if (!hostBar || !view) return;
+    UIColor *color=view.backgroundColor;
+    if (!color || CGColorGetAlpha(color.CGColor) < 0.01) return;
+    NSMapTable<UIView *,UIColor *> *saved=objc_getAssociatedObject(hostBar,&SGTabBarConfirmedBackdropColorsKey);
+    if (!saved) {
+        saved=[NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(hostBar,&SGTabBarConfirmedBackdropColorsKey,saved,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (![saved objectForKey:view]) [saved setObject:color forKey:view];
+    view.backgroundColor=UIColor.clearColor;
+}
+
+BOOL SGTabBarFeatureApplyExactBackdrop(UITabBar *hostBar,
+                                       UIVisualEffectView *glass,
+                                       NSString *targetVersion) {
+    if (!hostBar || !glass) return NO;
+    NSDictionary<NSString *,UIView *> *confirmed=SGNativeTabBarConfirmedViews(hostBar,targetVersion);
+    UIView *background=confirmed[@"backgroundView"];
+    UIView *content=confirmed[@"contentView"];
+    if (!background || !content) return NO;
+    if (!SGNativeTabBarDirectChild(hostBar,content) ||
+        !SGNativeTabBarDirectChild(hostBar,background)) return NO;
+
+    SGTabBarFeatureClearConfirmedColor(hostBar,hostBar);
+    SGTabBarFeatureClearConfirmedColor(hostBar,background);
+    SGTabBarFeatureClearConfirmedColor(hostBar,content);
+
+    NSMutableArray<UIView *> *backdrops=[NSMutableArray array];
+    for (UIView *view in SGNativeTabBarDecorativeBackdrops(hostBar,targetVersion)) {
+        if (view == glass) continue;
+        CGRect rect=[view convertRect:view.bounds toView:hostBar];
+        CGRect bounds=hostBar.bounds;
+        if (rect.size.width < bounds.size.width*0.9 || rect.size.height < bounds.size.height*0.5 ||
+            rect.size.height > bounds.size.height*1.25 ||
+            CGRectGetWidth(CGRectIntersection(rect,bounds)) < bounds.size.width*0.85 ||
+            CGRectGetHeight(CGRectIntersection(rect,bounds)) < bounds.size.height*0.45) continue;
+        [backdrops addObject:view];
+    }
+    SGTabBarFeatureSuppressConfirmedBackdrops(hostBar,content,glass,backdrops);
+    UIView *anchor=SGNativeTabBarContentAnchor(hostBar,content);
+    return anchor && SGTabBarFeaturePlaceGlassBelowAnchor(hostBar,glass,anchor);
+}
