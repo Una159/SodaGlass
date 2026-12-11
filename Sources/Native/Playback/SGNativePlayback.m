@@ -13,12 +13,13 @@ static BOOL SGPlaybackExactClass(Class cls) {
 }
 
 static SGPlaybackHostRole SGRoleForClassName(NSString *name) {
-    NSString *lower=name.lowercaseString;
-    if ([lower containsString:@"lyric"]) return SGPlaybackHostRoleLyrics;
-    if ([lower containsString:@"comment"]) return SGPlaybackHostRoleComments;
-    // Current Soda 22 symbols do not yet prove the compact/full player container names.
-    // Keep them Unknown until runtime diagnostics or binary symbols confirm them.
-    return SGPlaybackHostRoleUnknown;
+    switch (SGSodaPlaybackRoleForClassName(name)) {
+        case SGSodaPlaybackRoleCompact: return SGPlaybackHostRoleCompact;
+        case SGSodaPlaybackRoleFull: return SGPlaybackHostRoleFull;
+        case SGSodaPlaybackRoleLyrics: return SGPlaybackHostRoleLyrics;
+        case SGSodaPlaybackRoleComments: return SGPlaybackHostRoleComments;
+        default: return SGPlaybackHostRoleUnknown;
+    }
 }
 
 SGPlaybackHostRole SGNativePlaybackRoleForHost(UIView *host) {
