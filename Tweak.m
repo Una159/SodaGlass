@@ -396,9 +396,11 @@ static void sgUpdateMini(UITabBar *bar) {
 static void sgRestore(UITabBar *bar) {
     sgRestoreProxy(bar);
     NSArray *saved = objc_getAssociatedObject(bar, &sgOriginal);
-    if (!saved) return;
-    bar.standardAppearance = saved[0];
-    if (@available(iOS 15.0, *)) bar.scrollEdgeAppearance = saved[1] == NSNull.null ? nil : saved[1];
+    if (saved.count >= 2) {
+        bar.standardAppearance = saved[0];
+        if (@available(iOS 15.0, *)) bar.scrollEdgeAppearance = saved[1] == NSNull.null ? nil : saved[1];
+    }
+    // Glass can exist without a saved appearance; always tear it down.
     SGTabBarFeatureRemoveFloatingGlass(objc_getAssociatedObject(bar,&sgGlass));
     objc_setAssociatedObject(bar,&sgGlass,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(bar, &sgOriginal, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
