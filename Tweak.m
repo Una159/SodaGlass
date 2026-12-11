@@ -247,21 +247,9 @@ static NSString *sgInteractionReport(void) {
     [host setNeedsLayout];
 }
 @end
-static void sgFindESTabControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
-    if (depth > 5 || result.count > 5 || [root isKindOfClass:SGNativeProxyBar.class]) return;
-    NSString *name = NSStringFromClass(root.class);
-    if ([root isKindOfClass:UIControl.class] &&
-        ([name isEqualToString:@"ESTabBarController_swift.ESTabBarItemContainer"] ||
-         [name isEqualToString:@"_TtC24ESTabBarController_swift21ESTabBarItemContainer"])) {
-        [result addObject:(UIControl *)root];
-        return;
-    }
-    for (UIView *child in root.subviews) sgFindESTabControls(child,result,depth+1);
-}
 static char sgItemGlassKey;
 static void sgDecorateESTabControls(UIView *bar, BOOL enabled) {
-    NSMutableArray<UIControl *> *controls=[NSMutableArray array];
-    sgFindESTabControls(bar,controls,0);
+    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
     if (controls.count!=5) return;
     for (UIControl *control in controls) {
         UIVisualEffectView *itemGlass=objc_getAssociatedObject(control,&sgItemGlassKey);
@@ -395,8 +383,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
         return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
-    NSMutableArray<UIControl *> *controls = [NSMutableArray array];
-    sgFindESTabControls(bar,controls,0);
+    NSMutableArray<UIControl *> *controls=[SGNativeTabBarItemControls(bar) mutableCopy];
     if (controls.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"识别到 %lu/5 个宿主按钮",(unsigned long)controls.count]);
     [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
         CGFloat ax=CGRectGetMidX([a convertRect:a.bounds toView:bar]);
@@ -700,8 +687,7 @@ static char sgHostLens;
 static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
     UIView *lens=objc_getAssociatedObject(glass,&sgHostLens);
     if (![bar isKindOfClass:UITabBar.class]) { [lens removeFromSuperview]; return; }
-    NSMutableArray<UIControl *> *controls=[NSMutableArray array];
-    sgFindESTabControls(bar,controls,0);
+    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
     NSUInteger index=sgHostSelection((UITabBar *)bar);
     if (controls.count!=5 || index>=5) { [lens removeFromSuperview]; return; }
     [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
