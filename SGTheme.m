@@ -111,9 +111,9 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     // Soda 22.0.0: explicit runtime/binary-confirmed surfaces only.
     if (v22) {
         // Discovery's SwiftUI SearchBar is the actual floating search surface.
-        if ([n containsString:@"stdiscovery9searchbar"] && r.size.height>=30 && r.size.height<=52) return @"search";
+        if (SGSodaSurfaceForClassName(className)==SGSodaSurfaceSearch && r.size.height>=30 && r.size.height<=52) return @"search";
         // Real compact actions confirmed in the 1.0.18 device graph.
-        if (sgClassIs(n,@"BNSceneContract.BNCollectButton") && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
+        if (SGSodaSurfaceForClassName(className)==SGSodaSurfaceButton && sgClassIs(n,@"BNSceneContract.BNCollectButton") && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
         if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
         // PageItemCell is eligible only as a top paging chip. Never glass video/content cells.
         if (sgClassIs(n,@"DanceUIParchment.PageItemCell") && r.size.height>=36 && r.size.height<=50 &&
