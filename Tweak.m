@@ -626,30 +626,6 @@ static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
         if (!custom && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
     }
 }
-static char sgHostLens;
-static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
-    UIView *lens=objc_getAssociatedObject(glass,&sgHostLens);
-    if (![bar isKindOfClass:UITabBar.class]) { [lens removeFromSuperview]; return; }
-    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
-    NSUInteger index=SGNativeTabBarSelectedIndex((UITabBar *)bar);
-    if (controls.count!=5 || index>=5) { [lens removeFromSuperview]; return; }
-    CGRect r=[controls[index] convertRect:controls[index].bounds toView:glass.contentView];
-    r=CGRectIntersection(CGRectInset(r,3,3),CGRectInset(glass.contentView.bounds,3,3));
-    if (CGRectIsEmpty(r) || CGRectIsNull(r)) { [lens removeFromSuperview]; return; }
-    if (!lens) {
-        lens=[UIView new]; lens.userInteractionEnabled=NO; lens.accessibilityElementsHidden=YES;
-        lens.backgroundColor=[UIColor.whiteColor colorWithAlphaComponent:0.13];
-        lens.layer.cornerCurve=kCACornerCurveContinuous;
-        objc_setAssociatedObject(glass,&sgHostLens,lens,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    BOOL fresh=lens.superview!=glass.contentView;
-    if (fresh) [glass.contentView addSubview:lens];
-    if (fresh || !CGRectEqualToRect(lens.frame,r)) {
-        void (^change)(void)=^{ lens.frame=r; lens.layer.cornerRadius=CGRectGetHeight(r)*0.5; };
-        if (fresh || UIAccessibilityIsReduceMotionEnabled()) change();
-        else [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:change completion:nil];
-    }
-}
 BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material, BOOL *glass, BOOL *blur) {
     if (!sgIsESTabBar(v) && ![objc_getAssociatedObject(v,&lunaTarget) boolValue]) return NO;
     UIVisualEffectView *g=objc_getAssociatedObject(v,&sgGlass);
@@ -733,10 +709,10 @@ static void sgApplyESTabBar(UIView *bar) {
         }
         if (!native || !needsProxy || !sgApplyNativeProxy((UITabBar *)bar)) {
             if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
-            if (glass && floatingGlass) sgUpdateHostLens(bar, glass);
+            if (glass && floatingGlass) SGTabBarFeatureUpdateSelectionLens((UITabBar *)bar, glass, YES);
             sgStatus(bar, floatingGlass && !needsProxy ? @"悬浮整块液态玻璃 + 原始按钮 + 选中 Lens" : (exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径"));
         } else {
-            [objc_getAssociatedObject(glass,&sgHostLens) removeFromSuperview];
+            SGTabBarFeatureUpdateSelectionLens((UITabBar *)bar, glass, NO);
         }
     } @finally {
         objc_setAssociatedObject(bar, &sgApplying, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
