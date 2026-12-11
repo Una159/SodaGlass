@@ -11,6 +11,8 @@ FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarObjectField(UIView *tabBar,
                                                                Class expectedClass,
                                                                NSString *targetVersion);
 FOUNDATION_EXPORT NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar);
+FOUNDATION_EXPORT NSDictionary<NSString *, UIView *> * _Nullable SGNativeTabBarConfirmedViews(UIView *tabBar,
+                                                                                              NSString *targetVersion);
 FOUNDATION_EXPORT void SGNativeTabBarInstall(SGNativeTabBarLayoutHandler layoutHandler);
 
 NS_ASSUME_NONNULL_END
