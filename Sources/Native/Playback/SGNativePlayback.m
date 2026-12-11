@@ -7,6 +7,8 @@ static SGNativePlaybackHostHandler SGPlaybackHandler;
 static NSMutableDictionary<NSString *,NSNumber *> *SGPlaybackHits;
 static NSMutableDictionary<NSString *,NSValue *> *SGOriginalMove;
 static NSMutableDictionary<NSString *,NSValue *> *SGOriginalLayout;
+static NSMapTable<Class,NSValue *> *SGMoveByClass;
+static NSMapTable<Class,NSValue *> *SGLayoutByClass;
 
 static BOOL SGPlaybackExactClass(Class cls) {
     return cls && SGSodaSurfaceForClassName(NSStringFromClass(cls)) == SGSodaSurfacePlayback;
@@ -46,16 +48,24 @@ static void SGPlaybackObserve(UIView *view) {
     if (SGPlaybackHandler) SGPlaybackHandler(view);
 }
 
+static IMP SGOriginalForObject(id object, NSMapTable<Class,NSValue *> *table) {
+    Class cls=object_getClass(object);
+    while (cls) {
+        NSValue *v=[table objectForKey:cls];
+        if (v) return v.pointerValue;
+        cls=class_getSuperclass(cls);
+    }
+    return NULL;
+}
+
 static void SGPlaybackDidMoveToWindow(id self, SEL _cmd) {
-    NSString *name=NSStringFromClass([self class]);
-    IMP imp=[SGOriginalMove[name] pointerValue];
+    IMP imp=SGOriginalForObject(self,SGMoveByClass);
     if (imp) ((void(*)(id,SEL))imp)(self,_cmd);
     SGPlaybackObserve((UIView *)self);
 }
 
 static void SGPlaybackLayoutSubviews(id self, SEL _cmd) {
-    NSString *name=NSStringFromClass([self class]);
-    IMP imp=[SGOriginalLayout[name] pointerValue];
+    IMP imp=SGOriginalForObject(self,SGLayoutByClass);
     if (imp) ((void(*)(id,SEL))imp)(self,_cmd);
     SGPlaybackObserve((UIView *)self);
 }
@@ -70,6 +80,7 @@ static void SGHookPlaybackClass(Class cls) {
         class_addMethod(cls,@selector(didMoveToWindow),old,types);
         Method own=class_getInstanceMethod(cls,@selector(didMoveToWindow));
         SGOriginalMove[name]=[NSValue valueWithPointer:method_getImplementation(own)];
+        [SGMoveByClass setObject:[NSValue valueWithPointer:method_getImplementation(own)] forKey:cls];
         class_replaceMethod(cls,@selector(didMoveToWindow),(IMP)SGPlaybackDidMoveToWindow,types);
     }
     if (layout) {
@@ -78,6 +89,7 @@ static void SGHookPlaybackClass(Class cls) {
         class_addMethod(cls,@selector(layoutSubviews),old,types);
         Method own=class_getInstanceMethod(cls,@selector(layoutSubviews));
         SGOriginalLayout[name]=[NSValue valueWithPointer:method_getImplementation(own)];
+        [SGLayoutByClass setObject:[NSValue valueWithPointer:method_getImplementation(own)] forKey:cls];
         class_replaceMethod(cls,@selector(layoutSubviews),(IMP)SGPlaybackLayoutSubviews,types);
     }
 }
@@ -90,6 +102,8 @@ void SGNativePlaybackInstall(SGNativePlaybackHostHandler handler) {
         SGPlaybackHits=[NSMutableDictionary dictionary];
         SGOriginalMove=[NSMutableDictionary dictionary];
         SGOriginalLayout=[NSMutableDictionary dictionary];
+        SGMoveByClass=[NSMapTable strongToStrongObjectsMapTable];
+        SGLayoutByClass=[NSMapTable strongToStrongObjectsMapTable];
         unsigned int count=0;
         Class *classes=objc_copyClassList(&count);
         for (unsigned int i=0;i<count;i++) {
