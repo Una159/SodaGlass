@@ -85,6 +85,23 @@ SGNativeTabBarSnapshot *SGNativeTabBarSnapshotForBar(UITabBar *tabBar) {
     return snapshot;
 }
 
+
+BOOL SGNativeTabBarSnapshotMatches(SGNativeTabBarSnapshot *snapshot, UITabBar *tabBar) {
+    if (!snapshot || !SGNativeTabBarIsHost(tabBar) || snapshot.controls.count != 5 ||
+        snapshot.items.count != 5 || tabBar.items.count != 5) return NO;
+    for (NSUInteger index=0; index<5; index++) {
+        UIControl *control=snapshot.controls[index];
+        if (snapshot.items[index] != tabBar.items[index] ||
+            ![control isDescendantOfView:tabBar]) return NO;
+    }
+    return YES;
+}
+
+UIControl *SGNativeTabBarControlAtIndex(SGNativeTabBarSnapshot *snapshot, UITabBar *tabBar, NSUInteger index) {
+    if (index >= 5 || !SGNativeTabBarSnapshotMatches(snapshot,tabBar)) return nil;
+    return snapshot.controls[index];
+}
+
 UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
     if (!SGNativeTabBarIsHost(tabBar) || !descendant || ![descendant isDescendantOfView:tabBar]) return nil;
     UIView *view=descendant;
