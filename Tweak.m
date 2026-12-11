@@ -541,7 +541,16 @@ static void sgApplyESTabBar(UIView *bar) {
         if (native) sgApplyUIKit((UITabBar *)bar, YES);
         else sgCustom(bar);
         UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
-        if (!glass && floatingGlass) { sgRestoreProxy(bar); sgStatus(bar,@"系统玻璃不可用"); return; }
+        if (!glass && floatingGlass) {
+            // Material creation may fail after an earlier successful layout.
+            // Restore every presentation layer before retaining the host tab bar.
+            SGTabBarFeatureRestoreConfirmedBackdrops(bar);
+            sgRestoreBackdrops(bar);
+            if (native) sgRestore((UITabBar *)bar);
+            else sgRestoreProxy(bar);
+            sgStatus(bar,@"系统玻璃不可用：已恢复原底栏");
+            return;
+        }
         BOOL exact = NO;
         if (glass && (transparentTab || floatingGlass)) {
             exact = SGTabBarFeatureApplyExactBackdrop((UITabBar *)bar,glass,@"22.0.0");
