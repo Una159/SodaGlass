@@ -764,10 +764,12 @@ static void sgRefresh(UIView *v) {
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
-        // Bound each page independently so every recorded page survives.
-        if (snapshot.length>4200) {
-            NSRange cut=[snapshot rangeOfString:@"\n" options:NSBackwardsSearch range:NSMakeRange(0,4200)];
-            [report appendString:[snapshot substringToIndex:cut.location==NSNotFound?4200:cut.location]];
+        // Keep enough component evidence for 22.0.0 adaptation. Four pages at
+        // this bound remain clipboard-friendly while preserving priority host paths.
+        static const NSUInteger SGDiagnosticPageLimit=7200;
+        if (snapshot.length>SGDiagnosticPageLimit) {
+            NSRange cut=[snapshot rangeOfString:@"\n" options:NSBackwardsSearch range:NSMakeRange(0,SGDiagnosticPageLimit)];
+            [report appendString:[snapshot substringToIndex:cut.location==NSNotFound?SGDiagnosticPageLimit:cut.location]];
             [report appendString:@"\n[本页候选已精简]\n"];
         } else [report appendString:snapshot];
     }
