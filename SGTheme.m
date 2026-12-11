@@ -24,7 +24,7 @@ static BOOL pref(NSString *key,BOOL fallback) {
     return [value isKindOfClass:NSNumber.class]?[value boolValue]:fallback;
 }
 BOOL SGThemeEnabled(NSString *key) {
-    return pref(@"SodaGlass.enabled",YES) && pref([@"SodaGlass.module." stringByAppendingString:key],YES);
+    return pref(@"SodaGlass.enabled",YES) && pref(@"SodaGlass.modulesEnabled",YES) && pref([@"SodaGlass.module." stringByAppendingString:key],YES);
 }
 static NSInteger style(void) { return MAX(0,MIN(2,[( [NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"] ?: @2 ) integerValue])); }
 static CGFloat number(NSString *key,CGFloat fallback,CGFloat lo,CGFloat hi) {
