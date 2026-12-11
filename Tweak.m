@@ -1409,7 +1409,6 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
 }
 @end
 static SGDebug *debugger;
-static void sgCopyUnifiedDiagnosis(UIWindow *w) { [debugger copyUnified:w]; }
 static void sgAttach(UIWindow *w) {
     if (!w || objc_getAssociatedObject(w,&sgGesture)) return;
     UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc] initWithTarget:debugger action:@selector(menu:)];
