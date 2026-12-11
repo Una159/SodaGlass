@@ -533,8 +533,8 @@ static void sgRestore(UITabBar *bar) {
     if (!saved) return;
     bar.standardAppearance = saved[0];
     if (@available(iOS 15.0, *)) bar.scrollEdgeAppearance = saved[1] == NSNull.null ? nil : saved[1];
-    [objc_getAssociatedObject(bar, &sgGlass) removeFromSuperview];
-    objc_setAssociatedObject(bar, &sgGlass, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGTabBarFeatureRemoveFloatingGlass(objc_getAssociatedObject(bar,&sgGlass));
+    objc_setAssociatedObject(bar,&sgGlass,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(bar, &sgOriginal, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static void sgUpdateTabMaterial(UIVisualEffectView *glass) {
@@ -610,13 +610,10 @@ static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
             [appearance configureWithTransparentBackground];
             bar.standardAppearance = appearance;
             bar.scrollEdgeAppearance = appearance;
-            glass = [[UIVisualEffectView alloc] initWithEffect:effect];
-            glass.userInteractionEnabled = NO;
-            glass.accessibilityElementsHidden = YES;
-            glass.layer.cornerRadius = 24;
-            glass.layer.masksToBounds = YES;
-            objc_setAssociatedObject(bar, &sgGlass, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [bar insertSubview:glass atIndex:0];
+            glass=SGTabBarFeatureEnsureFloatingGlass(bar,nil,effect);
+            if (!glass) return;
+            glass.layer.cornerRadius=24;
+            objc_setAssociatedObject(bar,&sgGlass,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         sgGeometry(bar, glass);
         if (!custom && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
