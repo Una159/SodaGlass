@@ -202,9 +202,11 @@ static NSString *sgInteractionReport(void) {
     if (![self.items containsObject:item]) return;
     NSUInteger index = (NSUInteger)item.tag;
     UITabBar *host = self.hostBar;
-    if (!host || ![objc_getAssociatedObject(host,&sgProxyActive) boolValue] || index >= self.hostControls.count || index >= self.hostItems.count || index >= host.items.count ||
-        host.items[index] != self.hostItems[index]) return;
-    UIControl *control = self.hostControls[index];
+    if (!host || ![objc_getAssociatedObject(host,&sgProxyActive) boolValue]) return;
+    SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(host);
+    UIControl *control=SGNativeTabBarControlAtIndex(snapshot,host,index);
+    if (!control || index >= self.hostControls.count || self.hostControls[index] != control ||
+        index >= self.hostItems.count || self.hostItems[index] != snapshot.items[index]) return;
     UIControlEvents event = sgHostEvent(control);
     if (event && control.enabled && [control isDescendantOfView:host]) {
         BOOL switching=SGNativeTabBarSelectedIndex(host)!=index;
@@ -522,9 +524,11 @@ static NSHashTable<UITabBar *> *sgMiniBars;
 - (void)openMusic {
     UITabBar *bar=self.hostBar;
     SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
-    if (proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || SGNativeTabBarSelectedIndex(bar)>=5 || SGNativeTabBarSelectedIndex(bar)==2) return;
-    UIControl *center=proxy.hostControls[2];
-    if (proxy.hostItems[2]!=bar.items[2] || !center.enabled || ![center isDescendantOfView:bar]) return;
+    SGNativeTabBarSnapshot *snapshot=bar ? SGNativeTabBarSnapshotForBar(bar) : nil;
+    if (!snapshot || snapshot.selectedIndex==2 ||
+        !sgSameObjects(proxy.hostControls,snapshot.controls) || !sgSameObjects(proxy.hostItems,snapshot.items)) return;
+    UIControl *center=SGNativeTabBarControlAtIndex(snapshot,bar,2);
+    if (!center || !center.enabled) return;
     UIControlEvents event=sgHostEvent(center);
     if (event) [center sendActionsForControlEvents:event];
     [bar setNeedsLayout];
