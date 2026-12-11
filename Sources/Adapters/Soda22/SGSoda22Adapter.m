@@ -74,3 +74,18 @@ BOOL SGSodaIsPriorityDiagnosticClass(NSString *name) {
         [lower containsString:@"menu"] || [lower containsString:@"card"] ||
         [lower containsString:@"setting"] || [lower containsString:@"button"];
 }
+
+SGSodaPlaybackRole SGSodaPlaybackRoleForClassName(NSString *name) {
+    // Only binary/runtime-confirmed semantic roles belong here. Generic BNPlay
+    // classes remain playback surfaces but are not treated as player containers.
+    if ([name isEqualToString:@"BNPlay.ShortLyricCell"] || [name isEqualToString:@"_TtC6BNPlay14ShortLyricCell"])
+        return SGSodaPlaybackRoleLyrics;
+    if ([name isEqualToString:@"BNPlay.BNFeaturedCommentCell"] || [name isEqualToString:@"_TtC6BNPlay21BNFeaturedCommentCell"])
+        return SGSodaPlaybackRoleComments;
+    return SGSodaPlaybackRoleUnknown;
+}
+
+BOOL SGSodaIsConfirmedPlaybackContainerClass(NSString *name) {
+    SGSodaPlaybackRole role=SGSodaPlaybackRoleForClassName(name);
+    return role==SGSodaPlaybackRoleCompact || role==SGSodaPlaybackRoleFull;
+}
