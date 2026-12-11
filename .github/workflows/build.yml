@@ -28,7 +28,12 @@ jobs:
           find .theos -type f -name SodaGlass.dylib -exec cp {} dist/ \;
           test -s dist/SodaGlass.dylib
           file dist/SodaGlass.dylib
-          for f in dist/*.deb; do dpkg-deb -I "$f"; done
+          xcrun lipo -archs dist/SodaGlass.dylib | tr ' ' '\\n' | grep -qx arm64
+          otool -L dist/SodaGlass.dylib
+          for f in dist/*.deb; do
+            dpkg-deb -I "$f"
+            dpkg-deb -c "$f" | grep -q 'SodaGlass.dylib'
+          done
           shasum -a 256 dist/*.deb dist/*.dylib > dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
