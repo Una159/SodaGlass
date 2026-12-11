@@ -21,6 +21,9 @@
 #import "Sources/Features/Playback/SGPlaybackContentAdapter.h"
 #import "Sources/Features/Playback/SGPlaybackTransition.h"
 #import "Sources/Features/TabBar/SGTabBarFeature.h"
+#import "Sources/Features/Chrome/SGChromeCoordinator.h"
+#import "Sources/Features/Chrome/SGChromePolicy.h"
+#import "Sources/Features/Chrome/SGChromeEnvironment.h"
 
 #define SG_VERSION SGPluginVersion
 static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
@@ -777,6 +780,9 @@ static void sgRefresh(UIView *v) {
     [report appendFormat:@"%@\n",SGPlaybackGlassRendererReport()];
     [report appendFormat:@"%@\n",SGPlaybackContentReport()];
     [report appendFormat:@"%@\n",SGPlaybackTransitionReport()];
+    [report appendFormat:@"%@\n",SGChromeCoordinatorReport()];
+    [report appendFormat:@"%@\n",SGChromePolicyReport()];
+    [report appendFormat:@"%@\n",SGChromeEnvironmentReport()];
     [report appendString:SGPlaybackDiscoveryReport()];
     [report appendString:SGPlaybackSceneReport()];
     [report appendString:SGPlaybackConfidenceReport()];
@@ -813,6 +819,8 @@ __attribute__((constructor)) static void sgInit(void) {
             SGPlaybackStateRefresh();
             SGPlaybackTransitionRefresh();
             SGPlaybackPresentationRefresh();
+            UIWindow *window=host.window;
+            if (window) { SGChromeEnvironmentObserve(window); SGChromePolicyRefresh(window); }
         });
         Class container=NSClassFromString(@"LunaTabBarContainerController");
         SEL layout=@selector(viewDidLayoutSubviews);
@@ -858,6 +866,8 @@ __attribute__((constructor)) static void sgInit(void) {
                     SGPlaybackStateRefresh();
                     SGPlaybackTransitionRefresh();
                     SGPlaybackPresentationRefresh();
+                    SGChromeEnvironmentObserve(active);
+                    SGChromePolicyRefresh(active);
                     [debugger capture:active];
                 } else SGThemeRefresh();
             }
