@@ -10,6 +10,7 @@
 #import "Sources/Settings/SGSettingsController.h"
 #import "Sources/App/SGAppEntry.h"
 #import "Sources/Native/TabBar/SGNativeTabBar.h"
+#import "Sources/Features/TabBar/SGTabBarFeature.h"
 
 #define SG_VERSION SGPluginVersion
 static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
@@ -198,9 +199,10 @@ static NSString *sgInteractionReport(void) {
     UITabBar *host = self.hostBar;
     if (!host || ![objc_getAssociatedObject(host,&sgProxyActive) boolValue]) return;
     SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(host);
+    NSArray<UITabBarItem *> *hostItems=SGTabBarFeatureItems(snapshot,host);
     UIControl *control=SGNativeTabBarControlAtIndex(snapshot,host,index);
-    if (!control || index >= self.hostControls.count || self.hostControls[index] != control ||
-        index >= self.hostItems.count || self.hostItems[index] != snapshot.items[index]) return;
+    if (!control || !hostItems || index >= self.hostControls.count || self.hostControls[index] != control ||
+        index >= self.hostItems.count || index >= hostItems.count || self.hostItems[index] != hostItems[index]) return;
     UIControlEvents event = SGNativeTabBarForwardingEvent(control);
     if (event && SGNativeTabBarCanForwardControl(host,control)) {
         BOOL switching=SGNativeTabBarSelectedIndex(host)!=index;
@@ -387,7 +389,9 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     NSArray *visibleIndices=sgVisibleTabIndices();
     NSMutableArray *currentIndices=[NSMutableArray array];
     for (UITabBarItem *item in proxy.items) [currentIndices addObject:@(item.tag)];
-    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,snapshot.items) || ![currentIndices isEqual:visibleIndices]) {
+    NSArray<UITabBarItem *> *hostItems=SGTabBarFeatureItems(snapshot,bar);
+    if (!hostItems) return sgStatus(bar,@"宿主标签快照已失效");
+    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,hostItems) || ![currentIndices isEqual:visibleIndices]) {
         needsValidation=YES;
         // Restore the old controls before binding replacements.
         NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
@@ -395,13 +399,13 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         objc_setAssociatedObject(bar,&sgProxyHidden,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         proxy.hostControls = controls;
-        proxy.hostItems = snapshot.items;
+        proxy.hostItems = hostItems;
         NSMutableArray *items = [NSMutableArray array];
         NSArray *fallback = @[@"square.grid.2x2", @"waveform", @"music.note", @"gift", @"person.crop.circle"];
         NSArray *labels = @[@"发现", @"听抖音", @"音乐", @"福利", @"我的"];
         for (NSNumber *index in visibleIndices) {
             NSUInteger i=index.unsignedIntegerValue;
-            UITabBarItem *source = snapshot.items[i];
+            UITabBarItem *source = SGTabBarFeatureItemAtIndex(snapshot,bar,i);
             UIImage *image = source.image ?: [UIImage systemImageNamed:fallback[i]];
             UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[i]
                                                             image:image selectedImage:source.selectedImage ?: image];
@@ -412,7 +416,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     }
     for (UITabBarItem *item in proxy.items) {
         NSUInteger i=(NSUInteger)item.tag;
-        UITabBarItem *source = snapshot.items[i];
+        UITabBarItem *source = SGTabBarFeatureItemAtIndex(snapshot,bar,i);
         if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
         if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
         if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
@@ -516,7 +520,8 @@ static NSHashTable<UITabBar *> *sgMiniBars;
     SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
     SGNativeTabBarSnapshot *snapshot=bar ? SGNativeTabBarSnapshotForBar(bar) : nil;
     if (!snapshot || snapshot.selectedIndex==2 ||
-        !sgSameObjects(proxy.hostControls,snapshot.controls) || !sgSameObjects(proxy.hostItems,snapshot.items)) return;
+        !sgSameObjects(proxy.hostControls,snapshot.controls) ||
+        !sgSameObjects(proxy.hostItems,SGTabBarFeatureItems(snapshot,bar))) return;
     UIControl *center=SGNativeTabBarControlAtIndex(snapshot,bar,2);
     if (!center || !SGNativeTabBarCanForwardControl(bar,center)) return;
     UIControlEvents event=SGNativeTabBarForwardingEvent(center);
