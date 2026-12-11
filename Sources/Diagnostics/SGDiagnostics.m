@@ -83,7 +83,7 @@ NSString *SGDiagnosticsRuntimeSnapshot(UIWindow *window) {
         NSString *key=[NSString stringWithFormat:@"%@|%.0f|%.0f|%.0f|%.0f",name,r.origin.x,r.origin.y,r.size.width,r.size.height];
         if([seen containsObject:key])continue;
         [seen addObject:key]; shown++;
-        [out appendFormat:@"%@ %@ parent=%@ path=%@%@\\n",indexed?@"BINARY":(root?@"PAGE":(priority?@"PRIORITY":@"HOST")),SGDiagNode(view,window),NSStringFromClass(view.superview.class),SGDiagPath(view,window),indexed?[NSString stringWithFormat:@" role=%@",SGDiagnosticsBinaryRole(view)]:@""];
+        SGSodaSurface surface=SGSodaSurfaceForClassName(name); NSString *confidence=indexed?@"confirmed":(priority?@"candidate":@"observed"); [out appendFormat:@"%@ %@ parent=%@ path=%@ surface=%@ confidence=%@%@\\n",indexed?@"BINARY":(root?@"PAGE":(priority?@"PRIORITY":@"HOST")),SGDiagNode(view,window),NSStringFromClass(view.superview.class),SGDiagPath(view,window),SGSodaSurfaceName(surface),confidence,indexed?[NSString stringWithFormat:@" role=%@",SGDiagnosticsBinaryRole(view)]:@""];
         if(root){ NSUInteger count=0; for(UIView *child in view.subviews){ if(count>=8||!SGDiagVisible(child,window))continue; count++; [out appendFormat:@" child %@ path=%@\\n",SGDiagNode(child,window),SGDiagPath(child,window)]; } }
     }
     if(nodes.count>shown)[out appendFormat:@"INDEX summary shown=%lu total=%lu truncated=%lu\\n",(unsigned long)shown,(unsigned long)nodes.count,(unsigned long)(nodes.count-shown)]; return out;
