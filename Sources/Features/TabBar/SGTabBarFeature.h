@@ -62,4 +62,9 @@ FOUNDATION_EXPORT void SGTabBarFeatureConfigureProxyBar(UITabBar *proxyBar,
 FOUNDATION_EXPORT BOOL SGTabBarFeatureLayoutProxyBar(UITabBar *proxyBar,
                                                      UITabBar *hostBar);
 
+FOUNDATION_EXPORT NSArray<UITabBarItem *> * _Nullable SGTabBarFeatureBuildProxyItems(
+    SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar, NSArray<NSNumber *> *visibleIndices);
+FOUNDATION_EXPORT void SGTabBarFeatureSyncProxyItems(
+    UITabBar *proxyBar, SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar);
+
 NS_ASSUME_NONNULL_END
