@@ -1,0 +1,37 @@
+#import "SGPlaybackHealth.h"
+#import "../../Native/Playback/SGNativePlayback.h"
+#import "../../Features/Playback/SGPlaybackState.h"
+#import "../../Features/Chrome/SGChromeCoordinator.h"
+#import "../../Adapters/Soda22/SGSoda22Adapter.h"
+
+static NSUInteger SGHealthPasses, SGHealthy, SGWarnings, SGHostDrops;
+static NSUInteger SGPreviousHosts;
+static NSString *SGLastWarning=@"none";
+
+void SGPlaybackHealthObserve(UIWindow *window) {
+    if (!window) return; SGHealthPasses++;
+    NSArray<UIView *> *hosts=SGNativePlaybackLiveHosts();
+    NSUInteger live=0, compact=0, full=0;
+    for (UIView *host in hosts) {
+        if (!host.window || host.hidden || host.alpha<0.05) continue;
+        live++;
+        SGPlaybackHostRole role=SGNativePlaybackRoleForHost(host);
+        if (role==SGPlaybackHostRoleCompact) compact++;
+        else if (role==SGPlaybackHostRoleFull) full++;
+    }
+    if (SGPreviousHosts>0 && live==0) SGHostDrops++;
+    SGPreviousHosts=live;
+    SGChromeGeometry g=SGChromeCoordinatorGeometry();
+    NSMutableArray *issues=[NSMutableArray array];
+    if (compact>1) [issues addObject:@"multiple-visible-compact-hosts"];
+    if (full>1) [issues addObject:@"multiple-visible-full-hosts"];
+    if (compact && full && g.mode==SGChromeCoordinationModeIdle) [issues addObject:@"state-chrome-desync"];
+    if (g.overlap && g.mode==SGChromeCoordinationModeCompactPlayer) [issues addObject:@"compact-tab-overlap"];
+    if (issues.count) { SGWarnings++; SGLastWarning=[issues componentsJoinedByString:@","]; }
+    else { SGHealthy++; SGLastWarning=@"none"; }
+}
+
+NSString *SGPlaybackHealthReport(void) {
+    return [NSString stringWithFormat:@"playbackHealth passes=%lu healthy=%lu warnings=%lu hostDrops=%lu last=%@",
+        (unsigned long)SGHealthPasses,(unsigned long)SGHealthy,(unsigned long)SGWarnings,(unsigned long)SGHostDrops,SGLastWarning];
+}
