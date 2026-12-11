@@ -1,4 +1,5 @@
 #import "SGCore.h"
+#import <math.h>
 
 NSString * const SGPluginVersion = @"1.0.25";
 NSString * const SGPreferencePrefix = @"SodaGlass.";
@@ -13,7 +14,8 @@ BOOL SGPrefBool(NSString *key, BOOL fallback) {
 }
 
 CGFloat SGPrefFloat(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) {
-    NSNumber *value=[NSUserDefaults.standardUserDefaults objectForKey:key];
-    CGFloat result=value ? value.doubleValue : fallback;
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:key];
+    CGFloat result=[value isKindOfClass:NSNumber.class] ? [value doubleValue] : fallback;
+    if (!isfinite(result)) result=fallback;
     return MIN(hi,MAX(lo,result));
 }
