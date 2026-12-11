@@ -13,6 +13,7 @@ static NSArray<NSString *> *SGExact(NSString *key) {
             @"pagebar": @[@"BNCommonAdapter.STPageBar", @"DanceUIParchment.PagingView", @"DanceUIParchment.PageItemCell"],
             @"profile": @[@"BNUser.LibraryCell", @"BNUser.STUserFrameView"],
             @"button": @[@"BNSceneContract.BNCollectButton", @"BNUser.SettingSwitchView"],
+            @"search": @[@"STDiscovery9SearchBar"],
             @"playback": @[@"BNPlay.RecommendPageView", @"BNPlay.ShortLyricCell", @"BNPlay.BNFeaturedCommentCell",
                            @"BNPlay.BNPlaySongtabTitleView", @"BNPlay.SongTabTitleView", @"BNPlay.ListenVideoNestedCollectionView",
                            @"_TtC6BNPlay14ShortLyricCell", @"_TtC6BNPlay21BNFeaturedCommentCell",
@@ -37,6 +38,7 @@ SGSodaSurface SGSodaSurfaceForClassName(NSString *name) {
     if (SGIn(name,@"profile")) return SGSodaSurfaceProfile;
     if (SGIn(name,@"button")) return SGSodaSurfaceButton;
     if (SGIn(name,@"settings")) return SGSodaSurfaceSettings;
+    if (SGIn(name,@"search")) return SGSodaSurfaceSearch;
     NSString *lower=name.lowercaseString;
     if ([lower containsString:@"searchbar"]) return SGSodaSurfaceSearch;
     if ([lower containsString:@"collectbutton"] || [lower containsString:@"librarycellplaybutton"]) return SGSodaSurfaceButton;
