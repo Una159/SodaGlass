@@ -55,6 +55,11 @@ NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar) {
     if (!SGNativeTabBarIsHost(tabBar)) return @[];
     NSMutableArray<UIControl *> *result=[NSMutableArray arrayWithCapacity:5];
     SGCollectHostItemControls(tabBar,result,0);
+    [result sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
+        CGFloat ax=CGRectGetMidX([a convertRect:a.bounds toView:tabBar]);
+        CGFloat bx=CGRectGetMidX([b convertRect:b.bounds toView:tabBar]);
+        return ax<bx ? NSOrderedAscending : ax>bx ? NSOrderedDescending : NSOrderedSame;
+    }];
     return [result copy];
 }
 
