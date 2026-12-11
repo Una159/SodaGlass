@@ -25,4 +25,13 @@ FOUNDATION_EXPORT void SGTabBarFeatureUpdateSelectionLens(UITabBar *hostBar,
                                                           UIVisualEffectView *glass,
                                                           BOOL enabled);
 
+FOUNDATION_EXPORT void SGTabBarFeatureUpdateFloatingGlass(UIView *hostView,
+                                                          UIVisualEffectView *glass,
+                                                          UIVisualEffect * _Nullable effect,
+                                                          CGFloat inset,
+                                                          CGFloat lift,
+                                                          CGFloat radius,
+                                                          CGFloat alpha,
+                                                          BOOL geometryOwnedExternally);
+
 NS_ASSUME_NONNULL_END
