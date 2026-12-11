@@ -1,0 +1,53 @@
+#import "SGNativeTabBar.h"
+#import <objc/runtime.h>
+
+static Class SGHostTabBarClass;
+static IMP SGHostTabBarLayout;
+static SGNativeTabBarLayoutHandler SGLayoutHandler;
+
+BOOL SGNativeTabBarIsHost(UIView *view) {
+    if (!view) return NO;
+    NSString *name=NSStringFromClass(view.class);
+    return [name isEqualToString:@"ESTabBarController_swift.ESTabBar"] ||
+           [name isEqualToString:@"_TtC24ESTabBarController_swift8ESTabBar"] ||
+           (SGHostTabBarClass && [view isKindOfClass:SGHostTabBarClass]);
+}
+
+Class SGNativeTabBarHostClass(void) {
+    if (SGHostTabBarClass) return SGHostTabBarClass;
+    Class cls=NSClassFromString(@"ESTabBarController_swift.ESTabBar");
+    if (!cls) cls=objc_getClass("_TtC24ESTabBarController_swift8ESTabBar");
+    if (cls && [cls isSubclassOfClass:UITabBar.class]) SGHostTabBarClass=cls;
+    return SGHostTabBarClass;
+}
+
+UIView *SGNativeTabBarObjectField(UIView *tabBar, const char *name, Class expectedClass, NSString *targetVersion) {
+    Class cls=SGNativeTabBarHostClass();
+    if (!cls || ![tabBar isKindOfClass:cls]) return nil;
+    NSString *version=NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+    if (targetVersion.length && ![version isEqualToString:targetVersion]) return nil;
+    Ivar ivar=class_getInstanceVariable(cls,name);
+    if (!ivar) return nil;
+    ptrdiff_t offset=ivar_getOffset(ivar);
+    if (offset<0 || (size_t)offset+sizeof(id)>class_getInstanceSize(tabBar.class)) return nil;
+    id object=object_getIvar(tabBar,ivar);
+    if (![object isKindOfClass:expectedClass] || ![object isDescendantOfView:tabBar]) return nil;
+    return object;
+}
+
+static void SGHostLayout(UIView *tabBar, SEL command) {
+    if (SGHostTabBarLayout) ((void (*)(id,SEL))SGHostTabBarLayout)(tabBar,command);
+    if (SGLayoutHandler) SGLayoutHandler(tabBar);
+}
+
+void SGNativeTabBarInstall(SGNativeTabBarLayoutHandler layoutHandler) {
+    SGLayoutHandler=[layoutHandler copy];
+    Class cls=SGNativeTabBarHostClass();
+    if (!cls) return;
+    Method method=class_getInstanceMethod(cls,@selector(layoutSubviews));
+    if (!method) return;
+    IMP implementation=method_getImplementation(method);
+    if (implementation==(IMP)SGHostLayout) return;
+    SGHostTabBarLayout=implementation;
+    class_replaceMethod(cls,@selector(layoutSubviews),(IMP)SGHostLayout,method_getTypeEncoding(method));
+}
