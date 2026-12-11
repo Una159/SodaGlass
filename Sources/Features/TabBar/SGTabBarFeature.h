@@ -53,4 +53,8 @@ FOUNDATION_EXPORT BOOL SGTabBarFeatureApplyExactBackdrop(UITabBar *hostBar,
                                                          UIVisualEffectView *glass,
                                                          NSString *targetVersion);
 
+FOUNDATION_EXPORT BOOL SGTabBarFeatureAlignGlassToProxyPlatter(UITabBar *hostBar,
+                                                               UITabBar *proxyBar,
+                                                               UIVisualEffectView *glass);
+
 NS_ASSUME_NONNULL_END
