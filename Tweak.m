@@ -475,13 +475,14 @@ static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
         if (!glass) {
             UIVisualEffect *effect = SGThemeEffect();
             if (!effect) return;
+            // Do not alter host appearance unless the shared material can be mounted.
+            glass=SGTabBarFeatureEnsureFloatingGlass(bar,nil,effect);
+            if (!glass) return;
             objc_setAssociatedObject(bar, &sgOriginal, @[ [bar.standardAppearance copy], bar.scrollEdgeAppearance ? [bar.scrollEdgeAppearance copy] : NSNull.null ], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             UITabBarAppearance *appearance = [bar.standardAppearance copy];
             [appearance configureWithTransparentBackground];
             bar.standardAppearance = appearance;
             bar.scrollEdgeAppearance = appearance;
-            glass=SGTabBarFeatureEnsureFloatingGlass(bar,nil,effect);
-            if (!glass) return;
             glass.layer.cornerRadius=24;
             objc_setAssociatedObject(bar,&sgGlass,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
