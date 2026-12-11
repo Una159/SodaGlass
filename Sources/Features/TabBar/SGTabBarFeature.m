@@ -59,3 +59,56 @@ void SGTabBarFeatureDecorateItemControls(UITabBar *hostBar, BOOL enabled, UIVisu
         itemGlass.alpha=control.selected ? 1.0 : 0.72;
     }
 }
+
+static char SGTabBarSelectionLensKey;
+
+void SGTabBarFeatureUpdateSelectionLens(UITabBar *hostBar, UIVisualEffectView *glass, BOOL enabled) {
+    if (!glass) return;
+    UIView *lens=objc_getAssociatedObject(glass,&SGTabBarSelectionLensKey);
+    if (!enabled) {
+        [lens removeFromSuperview];
+        objc_setAssociatedObject(glass,&SGTabBarSelectionLensKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+
+    SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(hostBar);
+    NSArray<UIControl *> *controls=SGTabBarFeatureControls(snapshot,hostBar);
+    NSUInteger index=SGTabBarFeatureSelectedIndex(snapshot,hostBar);
+    if (controls.count != 5 || index >= controls.count) {
+        [lens removeFromSuperview];
+        return;
+    }
+
+    UIControl *selectedControl=controls[index];
+    CGRect frame=[selectedControl convertRect:selectedControl.bounds toView:glass.contentView];
+    frame=CGRectIntersection(CGRectInset(frame,3.0,3.0),CGRectInset(glass.contentView.bounds,3.0,3.0));
+    if (CGRectIsEmpty(frame) || CGRectIsNull(frame)) {
+        [lens removeFromSuperview];
+        return;
+    }
+
+    if (!lens) {
+        lens=[UIView new];
+        lens.userInteractionEnabled=NO;
+        lens.accessibilityElementsHidden=YES;
+        lens.backgroundColor=[UIColor.whiteColor colorWithAlphaComponent:0.13];
+        lens.layer.cornerCurve=kCACornerCurveContinuous;
+        objc_setAssociatedObject(glass,&SGTabBarSelectionLensKey,lens,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL fresh=lens.superview != glass.contentView;
+    if (fresh) [glass.contentView addSubview:lens];
+    if (fresh || !CGRectEqualToRect(lens.frame,frame)) {
+        void (^change)(void)=^{
+            lens.frame=frame;
+            lens.layer.cornerRadius=CGRectGetHeight(frame)*0.5;
+        };
+        if (fresh || UIAccessibilityIsReduceMotionEnabled()) change();
+        else [UIView animateWithDuration:0.28
+                                   delay:0
+                  usingSpringWithDamping:0.85
+                   initialSpringVelocity:0
+                                 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
+                              animations:change
+                              completion:nil];
+    }
+}
