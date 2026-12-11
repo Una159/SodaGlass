@@ -25,6 +25,8 @@ FOUNDATION_EXPORT UIControl * _Nullable SGNativeTabBarControlAtIndex(SGNativeTab
                                                                     NSUInteger index);
 FOUNDATION_EXPORT UIControlEvents SGNativeTabBarForwardingEvent(UIControl *control);
 FOUNDATION_EXPORT BOOL SGNativeTabBarCanForwardControl(UITabBar *tabBar, UIControl *control);
+FOUNDATION_EXPORT BOOL SGNativeTabBarSnapshotHasStableLayout(SGNativeTabBarSnapshot *snapshot,
+                                                             UITabBar *tabBar);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarContentAnchor(UIView *tabBar, UIView *contentView);
 FOUNDATION_EXPORT NSArray<UIView *> *SGNativeTabBarDecorativeBackdrops(UIView *tabBar,
