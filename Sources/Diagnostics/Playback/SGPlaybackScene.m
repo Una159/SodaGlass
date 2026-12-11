@@ -66,3 +66,12 @@ NSString *SGPlaybackSceneReport(void) {
         shared.count?[shared componentsJoinedByString:@", "]:@"暂无",
         exclusive.count?[exclusive componentsJoinedByString:@", "]:@"暂无"];
 }
+
+NSUInteger SGPlaybackSceneSpreadForClassName(NSString *className) {
+    if (!className.length) return 0;
+    NSUInteger spread=0;
+    for (NSString *scene in SGSceneClasses) if (SGSceneClasses[scene][className]) spread++;
+    return spread;
+}
+
+NSUInteger SGPlaybackSceneCount(void) { return SGSceneClasses.count; }
