@@ -96,7 +96,9 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
     }
 }
 // These four object fields and contentView are verified in SchubertAppStore 22.0.0.
-static UIView *sgESTabField(UIView *bar, const char *name, Class expected) {\n    return SGNativeTabBarObjectField(bar,name,expected,@\"22.0.0\");\n}
+static UIView *sgESTabField(UIView *bar, const char *name, Class expected) {
+    return SGNativeTabBarObjectField(bar, name, expected, @"22.0.0");
+}
 static UIView *sgDirectRoot(UIView *view, UIView *bar) {
     if (!view || ![view isDescendantOfView:bar]) return nil;
     while (view.superview && view.superview != bar) view = view.superview;
