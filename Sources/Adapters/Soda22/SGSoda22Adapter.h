@@ -8,7 +8,9 @@ typedef NS_ENUM(NSUInteger, SGSodaSurface) {
     SGSodaSurfaceSearch,
     SGSodaSurfacePlayback,
     SGSodaSurfaceSettings,
-    SGSodaSurfaceButton
+    SGSodaSurfaceButton,
+    SGSodaSurfacePageBar,
+    SGSodaSurfaceProfile
 };
 
 FOUNDATION_EXPORT SGSodaSurface SGSodaSurfaceForClassName(NSString *name);
