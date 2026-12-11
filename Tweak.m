@@ -558,7 +558,7 @@ static void sgApplyESTabBar(UIView *bar) {
     objc_setAssociatedObject(bar, &sgApplying, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try {
         NSNumber *savedHidden=objc_getAssociatedObject(bar,&sgUserHiddenBar);
-        if (sgOption(@"SodaGlass.hide.bottom",NO)) {
+        if (sgEnabled() && sgOption(@"SodaGlass.hide.bottom",NO)) {
             if (!savedHidden && !bar.hidden) {
                 objc_setAssociatedObject(bar,&sgUserHiddenBar,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
