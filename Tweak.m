@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.21"
+#define SG_VERSION @"1.0.22"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -1218,61 +1218,83 @@ static NSString *sgBinaryComponentRole(UIView *v) {
 }
 
 /* Read-only snapshots: only UIKit class names, geometry and presentation state. */
+static NSString *sgDiagAppliedState(UIView *v) {
+    UIView *glass=objc_getAssociatedObject(v,&sgGlass);
+    if (!glass) return @"none";
+    NSString *effect=([glass isKindOfClass:UIVisualEffectView.class] && ((UIVisualEffectView *)glass).effect) ? NSStringFromClass(((UIVisualEffectView *)glass).effect.class) : @"view";
+    return [NSString stringWithFormat:@"glass:%@",effect];
+}
+static NSString *sgDiagControlState(UIView *v) {
+    if (![v isKindOfClass:UIControl.class]) return @"";
+    UIControl *c=(UIControl *)v;
+    NSMutableArray *actions=[NSMutableArray array];
+    for (id target in c.allTargets) {
+        NSArray *names=[c actionsForTarget:target forControlEvent:UIControlEventAllEvents];
+        for (NSString *name in names) if (![actions containsObject:name]) [actions addObject:name];
+    }
+    return [NSString stringWithFormat:@" control=1 enabled=%d selected=%d events=0x%lx actions=%@",c.enabled,c.selected,(unsigned long)c.allControlEvents,actions.count?[actions componentsJoinedByString:@","]:@"-"];
+}
+static NSString *sgDiagPath(UIView *v, UIWindow *w) {
+    NSMutableArray *parts=[NSMutableArray array];
+    for (UIView *p=v;p && p!=w && parts.count<8;p=p.superview) [parts insertObject:NSStringFromClass(p.class) atIndex:0];
+    return [parts componentsJoinedByString:@" > "];
+}
+/* Read-only snapshots: component identity, geometry, hierarchy and interaction metadata only. */
 static NSString *sgDiagNode(UIView *v, UIWindow *w) {
     UIColor *bg=v.backgroundColor;
     CGFloat a=bg ? CGColorGetAlpha(bg.CGColor) : 0;
-    return [NSString stringWithFormat:@"%@ %@ h=%d a=%.2f bg=%.2f opaque=%d clip=%d z=%.1f layerH=%d layerA=%.2f children=%lu",
-        NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),v.hidden,v.alpha,a,v.opaque,v.clipsToBounds,v.layer.zPosition,v.layer.hidden,v.layer.opacity,(unsigned long)v.subviews.count];
+    CGRect r=[v convertRect:v.bounds toView:w];
+    return [NSString stringWithFormat:@"%@ %@ h=%d a=%.2f bg=%.2f opaque=%d clip=%d z=%.1f layerH=%d layerA=%.2f children=%lu%@ applied=%@",
+        NSStringFromClass(v.class),NSStringFromCGRect(r),v.hidden,v.alpha,a,v.opaque,v.clipsToBounds,v.layer.zPosition,v.layer.hidden,v.layer.opacity,(unsigned long)v.subviews.count,sgDiagControlState(v),sgDiagAppliedState(v)];
 }
 static void sgDiagScan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *pages, NSMutableArray<UIView *> *hosts, NSUInteger depth, NSUInteger *budget) {
-    if (!*budget || depth>35 || !sgVisibleIn(v,w) || CGRectIsEmpty(CGRectIntersection([v convertRect:v.bounds toView:w],w.bounds))) return;
+    if (!*budget || depth>40 || !sgVisibleIn(v,w) || CGRectIsEmpty(CGRectIntersection([v convertRect:v.bounds toView:w],w.bounds))) return;
     --*budget;
     if (sgIsESTabBar(v)) { if (hosts.count<4) [hosts addObject:v]; return; }
     if ([v isKindOfClass:UITabBar.class] || [v isKindOfClass:UIVisualEffectView.class]) return;
-    NSString *n=NSStringFromClass(v.class);
-    NSString *lower=n.lowercaseString;
+    NSString *n=NSStringFromClass(v.class), *lower=n.lowercaseString;
     CGRect r=[v convertRect:v.bounds toView:w];
     BOOL root=[n isEqualToString:@"DanceUIParchment.PagingView"] || [n isEqualToString:@"BNUser.STUserFrameView"] || [n isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"];
-    BOOL top=r.size.width>=60 && r.size.height>=26 && r.size.height<=100 && CGRectGetMinY(r)>=45 && CGRectGetMaxY(r)<=255;
-    BOOL named=[lower containsString:@"search"] || [lower containsString:@"pagebar"] || [lower containsString:@"navigation"] || [lower containsString:@"segment"] || [lower containsString:@"menu"] || [lower containsString:@"card"] || [lower containsString:@"player"] || [lower containsString:@"setting"] || [lower containsString:@"cell"];
+    BOOL top=r.size.width>=28 && r.size.height>=22 && r.size.height<=110 && CGRectGetMinY(r)>=40 && CGRectGetMaxY(r)<=280;
+    BOOL named=[lower containsString:@"search"] || [lower containsString:@"pagebar"] || [lower containsString:@"navigation"] || [lower containsString:@"segment"] || [lower containsString:@"menu"] || [lower containsString:@"card"] || [lower containsString:@"player"] || [lower containsString:@"setting"] || [lower containsString:@"cell"] || [lower containsString:@"button"] || [lower containsString:@"control"] || [lower containsString:@"switch"];
     BOOL indexed=sgBinaryIndexedClass(v);
-    BOOL appClass=[n hasPrefix:@"BN"] || [n containsString:@"DanceUI"] || [n hasPrefix:@"STDiscovery"];
-    if (indexed) [pages insertObject:v atIndex:0];
-    else if (root) [pages insertObject:v atIndex:0];
-    else if (appClass && (top || named) && r.size.height>=24 && pages.count<100) [pages addObject:v];
+    BOOL appClass=[n hasPrefix:@"BN"] || [n containsString:@"DanceUI"] || [n hasPrefix:@"STDiscovery"] || [n hasPrefix:@"STComment"];
+    BOOL interactive=[v isKindOfClass:UIControl.class] || v.gestureRecognizers.count>0 || [lower containsString:@"hittest"];
+    if (indexed || root) [pages insertObject:v atIndex:0];
+    else if (appClass && (top || named || interactive) && r.size.height>=20 && pages.count<180) [pages addObject:v];
     for (UIView *child in v.subviews) sgDiagScan(child,w,pages,hosts,depth+1,budget);
 }
 static NSString *sgDiagSnapshot(UIWindow *w) {
     if (!w) return @"无窗口";
-    NSMutableArray *nodes=[NSMutableArray array], *hosts=[NSMutableArray array]; NSUInteger budget=4500;
+    NSMutableArray *nodes=[NSMutableArray array], *hosts=[NSMutableArray array]; NSUInteger budget=6000;
     sgDiagScan(w,w,nodes,hosts,0,&budget);
     NSMutableString *s=[NSMutableString stringWithFormat:@"window=%@ candidates=%lu scanRemaining=%lu\n",NSStringFromCGRect(w.bounds),(unsigned long)nodes.count,(unsigned long)budget];
     for (UIView *bar in hosts) {
         UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
-        [s appendFormat:@"TAB selected=%lu frame=%@ glass=%@ effect=%@\n",(unsigned long)([bar isKindOfClass:UITabBar.class]?sgHostSelection((UITabBar *)bar):NSNotFound),NSStringFromCGRect([bar convertRect:bar.bounds toView:w]),glass?NSStringFromCGRect([glass convertRect:glass.bounds toView:w]):@"nil",[glass isKindOfClass:UIVisualEffectView.class]?NSStringFromClass(((UIVisualEffectView *)glass).effect.class):@"nil"];
+        [s appendFormat:@"TAB selected=%lu frame=%@ glass=%@ effect=%@ path=%@\n",(unsigned long)([bar isKindOfClass:UITabBar.class]?sgHostSelection((UITabBar *)bar):NSNotFound),NSStringFromCGRect([bar convertRect:bar.bounds toView:w]),glass?NSStringFromCGRect([glass convertRect:glass.bounds toView:w]):@"nil",[glass isKindOfClass:UIVisualEffectView.class]?NSStringFromClass(((UIVisualEffectView *)glass).effect.class):@"nil",sgDiagPath(bar,w)];
     }
-    NSMutableSet *seen=[NSMutableSet new];
-    NSUInteger shown=0;
-    // Page anchors first, then candidate class groups; never spend the export on native tab internals.
-    for (NSUInteger pass=0;pass<2;pass++) for (UIView *v in nodes) {
+    NSMutableSet *seen=[NSMutableSet new]; NSUInteger shown=0;
+    for (NSUInteger pass=0;pass<3;pass++) for (UIView *v in nodes) {
         NSString *n=NSStringFromClass(v.class);
         BOOL root=[n isEqualToString:@"DanceUIParchment.PagingView"] || [n isEqualToString:@"BNUser.STUserFrameView"] || [n isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"];
-        if (root!=(pass==0) || shown>=22) continue;
-        NSString *parent=NSStringFromClass(v.superview.class);
-        NSString *key=[NSString stringWithFormat:@"%@|%@",n,parent];
+        BOOL indexed=sgBinaryIndexedClass(v);
+        BOOL wanted=(pass==0?indexed:(pass==1?root:(!indexed&&!root)));
+        if (!wanted || shown>=48) continue;
+        CGRect r=[v convertRect:v.bounds toView:w];
+        NSString *key=[NSString stringWithFormat:@"%@|%.0f|%.0f|%.0f|%.0f",n,r.origin.x,r.origin.y,r.size.width,r.size.height];
         if ([seen containsObject:key]) continue;
         [seen addObject:key]; shown++;
-        BOOL indexed=sgBinaryIndexedClass(v);
-        [s appendFormat:@"%@ %@ parent=%@%@\n",indexed?@"BINARY":(root?@"PAGE":@"HOST"),sgDiagNode(v,w),parent,indexed?[NSString stringWithFormat:@" role=%@",sgBinaryComponentRole(v)]:@""];
+        NSString *parent=NSStringFromClass(v.superview.class);
+        [s appendFormat:@"%@ %@ parent=%@ path=%@%@\n",indexed?@"BINARY":(root?@"PAGE":@"HOST"),sgDiagNode(v,w),parent,sgDiagPath(v,w),indexed?[NSString stringWithFormat:@" role=%@",sgBinaryComponentRole(v)]:@""];
         if (root) {
             NSUInteger count=0;
             for (UIView *child in v.subviews) {
-                if (count>=6) break;
-                if (!sgVisibleIn(child,w)) continue;
-                count++; [s appendFormat:@" child %@\n",sgDiagNode(child,w)];
+                if (count>=8 || !sgVisibleIn(child,w)) continue;
+                count++; [s appendFormat:@" child %@ path=%@\n",sgDiagNode(child,w),sgDiagPath(child,w)];
             }
         }
     }
+    if (nodes.count>shown) [s appendFormat:@"INDEX summary shown=%lu total=%lu truncated=%lu\n",(unsigned long)shown,(unsigned long)nodes.count,(unsigned long)(nodes.count-shown)];
     return s;
 }
 @interface SGDebug : NSObject
