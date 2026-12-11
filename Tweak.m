@@ -188,11 +188,10 @@ static NSString *sgInteractionReport(void) {
 static void sgRestoreProxy(UIView *bar) {
     sgRemoveMini(bar);
     objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SGTabBarFeatureRestoreProxyHiddenViews(bar);
-    [objc_getAssociatedObject(bar,&sgProxyKey) removeFromSuperview];
+    SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
+    UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
+    SGTabBarFeatureUnmountProxyBar(proxy,(UITabBar *)bar,glass);
     objc_setAssociatedObject(bar,&sgProxyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIView *glass = objc_getAssociatedObject(bar,&sgGlass);
-    if (glass.hidden) glass.hidden = NO;
 }
 static BOOL sgSameObjects(NSArray *a, NSArray *b) {
     if (a.count != b.count) return NO;
@@ -283,11 +282,10 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         proxy = [[SGNativeProxyBar alloc] initWithFrame:[bar convertRect:bar.bounds toView:parent]];
         proxy.hostBar = bar;
         proxy.delegate = proxy;
-        SGTabBarFeatureConfigureProxyBar(proxy,bar);
         if (!sgProxies) sgProxies=[NSHashTable weakObjectsHashTable];
         [sgProxies addObject:proxy];
         objc_setAssociatedObject(bar,&sgProxyKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [parent insertSubview:proxy aboveSubview:bar];
+        SGTabBarFeatureMountProxyBar(proxy,bar);
     }
     NSArray *visibleIndices=sgVisibleTabIndices();
     NSMutableArray *currentIndices=[NSMutableArray array];
@@ -325,7 +323,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
     // Keep the shared material behind the proxy; UIKit supplies only its native selection UI.
     BOOL floatingGlass=sgOption(@"SodaGlass.experimentalProxy",NO);
-    if (glass) glass.hidden=!floatingGlass;
+    SGTabBarFeatureSetSharedGlassVisible((UIVisualEffectView *)glass,floatingGlass);
     BOOL aligned=floatingGlass ? sgAlignProxyGlass(bar,proxy) : YES;
     sgStatus(bar,aligned?[NSString stringWithFormat:@"%@：%lu 个标签通过检查，原始索引=%@",floatingGlass?@"悬浮液态玻璃 + UIKit 重排":@"透明底栏 + UIKit 重排",(unsigned long)visibleIndices.count,visibleIndices]:@"原生 UIKit 交互 + 共享玻璃：等待尺寸对齐");
     sgWatchMini(bar);
