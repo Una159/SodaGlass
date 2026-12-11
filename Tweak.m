@@ -359,7 +359,8 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
         return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
-    NSArray<UIControl *> *controls=snapshot.controls;
+    NSArray<UIControl *> *controls=SGTabBarFeatureControls(snapshot,bar);
+    if (!controls) return sgStatus(bar,@"宿主控件快照已失效");
     if (!SGNativeTabBarSnapshotHasStableLayout(snapshot,bar))
         return sgStatus(bar,@"宿主按钮尚未完成稳定布局或事件校验");
     NSMapTable *alreadyHidden = objc_getAssociatedObject(bar,&sgProxyHidden);
@@ -519,8 +520,9 @@ static NSHashTable<UITabBar *> *sgMiniBars;
     UITabBar *bar=self.hostBar;
     SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
     SGNativeTabBarSnapshot *snapshot=bar ? SGNativeTabBarSnapshotForBar(bar) : nil;
-    if (!snapshot || snapshot.selectedIndex==2 ||
-        !sgSameObjects(proxy.hostControls,snapshot.controls) ||
+    NSArray<UIControl *> *controls=snapshot ? SGTabBarFeatureControls(snapshot,bar) : nil;
+    if (!snapshot || SGTabBarFeatureSelectedIndex(snapshot,bar)==2 || !controls ||
+        !sgSameObjects(proxy.hostControls,controls) ||
         !sgSameObjects(proxy.hostItems,SGTabBarFeatureItems(snapshot,bar))) return;
     UIControl *center=SGNativeTabBarControlAtIndex(snapshot,bar,2);
     if (!center || !SGNativeTabBarCanForwardControl(bar,center)) return;
