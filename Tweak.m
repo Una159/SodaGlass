@@ -146,12 +146,6 @@ static UITabBarItem *sgProxyItemForHost(SGNativeProxyBar *proxy,NSUInteger index
     for (UITabBarItem *item in proxy.items) if ((NSUInteger)item.tag==index) return item;
     return nil;
 }
-static UIControlEvents sgHostEvent(UIControl *control) {
-    UIControlEvents events = control.allControlEvents;
-    if (events & UIControlEventTouchUpInside) return UIControlEventTouchUpInside;
-    if (events & UIControlEventPrimaryActionTriggered) return UIControlEventPrimaryActionTriggered;
-    return 0;
-}
 // Session-only counters; no text, touch coordinates or account data are exported.
 static NSUInteger sgTapSamples,sgTapHits,sgDelegateCalls,sgForwarded,sgSwitchAttempts,sgSwitchConfirmed,sgSwitchUnconfirmed;
 static IMP sgOriginalWindowEvent;
@@ -207,7 +201,7 @@ static NSString *sgInteractionReport(void) {
     UIControl *control=SGNativeTabBarControlAtIndex(snapshot,host,index);
     if (!control || index >= self.hostControls.count || self.hostControls[index] != control ||
         index >= self.hostItems.count || self.hostItems[index] != snapshot.items[index]) return;
-    UIControlEvents event = sgHostEvent(control);
+    UIControlEvents event = SGNativeTabBarForwardingEvent(control);
     if (event && control.enabled && [control isDescendantOfView:host]) {
         BOOL switching=SGNativeTabBarSelectedIndex(host)!=index;
         sgForwarded++;
@@ -368,7 +362,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     CGFloat lastX = -CGFLOAT_MAX;
     for (UIControl *c in controls) {
         CGRect r = [c convertRect:c.bounds toView:bar];
-        if (!sgHostEvent(c)) return sgStatus(bar,[NSString stringWithFormat:@"宿主按钮未注册可转发事件：%lu",(unsigned long)[controls indexOfObjectIdenticalTo:c]]);
+        if (!SGNativeTabBarForwardingEvent(c)) return sgStatus(bar,[NSString stringWithFormat:@"宿主按钮未注册可转发事件：%lu",(unsigned long)[controls indexOfObjectIdenticalTo:c]]);
         if (c.bounds.size.width < 20 || c.bounds.size.height < 20 ||
             CGRectGetMidX(r) <= lastX || (c.hidden && ![alreadyHidden objectForKey:c]))
             return sgStatus(bar,@"宿主按钮尚未布局或已有隐藏项");
@@ -529,7 +523,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
         !sgSameObjects(proxy.hostControls,snapshot.controls) || !sgSameObjects(proxy.hostItems,snapshot.items)) return;
     UIControl *center=SGNativeTabBarControlAtIndex(snapshot,bar,2);
     if (!center || !center.enabled) return;
-    UIControlEvents event=sgHostEvent(center);
+    UIControlEvents event=SGNativeTabBarForwardingEvent(center);
     if (event) [center sendActionsForControlEvents:event];
     [bar setNeedsLayout];
 }
