@@ -127,13 +127,38 @@ static char SGSettingsEmbeddedEntryKey;
     UIView *firstGroup=[self firstSettingsGroupInScrollView:scroll];
     if (!firstGroup) return;
 
-    // Insert directly before the first host settings group (the position marked
-    // in the reference screenshot), not in the navigation bar.
-    if (row.superview!=scroll) [scroll addSubview:row];
+    // Match the host group's visual language instead of creating a standalone
+    // glass surface. The entry intentionally stays opaque like Soda's settings.
     CGRect group=[firstGroup convertRect:firstGroup.bounds toView:scroll];
+    row.backgroundColor=firstGroup.backgroundColor ?: UIColor.secondarySystemGroupedBackgroundColor;
+    row.layer.cornerRadius=firstGroup.layer.cornerRadius>0 ? firstGroup.layer.cornerRadius : 14;
+    row.layer.cornerCurve=firstGroup.layer.cornerCurve;
+    row.titleLabel.textColor=UIColor.labelColor;
+    row.chevron.tintColor=UIColor.tertiaryLabelColor;
+
+    // Reserve real content space before the first group. Moving the first group
+    // (and following sibling groups) keeps the embedded row from overlaying host
+    // controls when the settings page is scrolled or relaid out.
+    CGFloat height=56.0, gap=10.0;
+    CGFloat desiredY=CGRectGetMinY(group);
+    BOOL newlyInserted=(row.superview!=scroll);
+    if (newlyInserted) {
+        NSArray<UIView *> *siblings=[scroll.subviews copy];
+        for (UIView *view in siblings) {
+            if (view==row || view==scroll.verticalScrollIndicator || view==scroll.horizontalScrollIndicator) continue;
+            CGRect frame=view.frame;
+            if (CGRectGetMinY(frame)+0.5>=desiredY) {
+                frame.origin.y+=height+gap;
+                view.frame=frame;
+            }
+        }
+        CGSize content=scroll.contentSize;
+        content.height+=height+gap;
+        scroll.contentSize=content;
+        [scroll addSubview:row];
+    }
     CGFloat side=MAX(16.0,group.origin.x);
-    CGFloat height=56.0;
-    row.frame=CGRectMake(side,MAX(0,CGRectGetMinY(group)-height-10),MAX(0,scroll.bounds.size.width-side*2),height);
+    row.frame=CGRectMake(side,desiredY,MAX(0,scroll.bounds.size.width-side*2),height);
 }
 
 @end
