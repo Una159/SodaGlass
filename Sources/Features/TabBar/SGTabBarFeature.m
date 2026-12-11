@@ -112,3 +112,23 @@ void SGTabBarFeatureUpdateSelectionLens(UITabBar *hostBar, UIVisualEffectView *g
                               completion:nil];
     }
 }
+
+void SGTabBarFeatureUpdateFloatingGlass(UIView *hostView,
+                                        UIVisualEffectView *glass,
+                                        UIVisualEffect *effect,
+                                        CGFloat inset,
+                                        CGFloat lift,
+                                        CGFloat radius,
+                                        CGFloat alpha,
+                                        BOOL geometryOwnedExternally) {
+    if (!hostView || !glass) return;
+    if (effect && glass.effect != effect) glass.effect=effect;
+    if (!geometryOwnedExternally) {
+        CGFloat height=MAX(32.0,hostView.bounds.size.height-hostView.safeAreaInsets.bottom);
+        CGRect frame=CGRectMake(inset,2.0,MAX(1.0,hostView.bounds.size.width-inset*2.0),MAX(1.0,height-lift));
+        if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
+        if (fabs(glass.layer.cornerRadius-radius)>0.01) glass.layer.cornerRadius=radius;
+    }
+    glass.layer.cornerCurve=kCACornerCurveContinuous;
+    if (fabs(glass.alpha-alpha)>0.01) glass.alpha=alpha;
+}
