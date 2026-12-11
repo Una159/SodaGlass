@@ -410,3 +410,13 @@ void SGTabBarFeatureUnmountProxyBar(UITabBar *proxyBar,
 void SGTabBarFeatureSetSharedGlassVisible(UIVisualEffectView *glass, BOOL visible) {
     if (glass) glass.hidden=!visible;
 }
+
+BOOL SGTabBarFeatureProxyMatchesVisibleIndices(UITabBar *proxyBar,
+                                               NSArray<NSNumber *> *visibleIndices) {
+    if (!proxyBar || !visibleIndices || proxyBar.items.count != visibleIndices.count) return NO;
+    for (NSUInteger index=0; index<visibleIndices.count; index++) {
+        UITabBarItem *item=proxyBar.items[index];
+        if ((NSUInteger)item.tag != visibleIndices[index].unsignedIntegerValue) return NO;
+    }
+    return YES;
+}
