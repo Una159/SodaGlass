@@ -37,6 +37,19 @@ SGSodaSurface SGSodaSurfaceForClassName(NSString *name) {
     return SGSodaSurfaceUnknown;
 }
 
+NSString *SGSodaSurfaceName(SGSodaSurface surface) {
+    switch (surface) {
+        case SGSodaSurfaceTabBar: return @"tab";
+        case SGSodaSurfaceDiscovery: return @"discovery";
+        case SGSodaSurfaceNavigation: return @"navigation";
+        case SGSodaSurfaceSearch: return @"search";
+        case SGSodaSurfacePlayback: return @"playback";
+        case SGSodaSurfaceSettings: return @"settings";
+        case SGSodaSurfaceButton: return @"button";
+        default: return @"unknown";
+    }
+}
+
 BOOL SGSodaIsConfirmedHostClass(NSString *name) {
     return SGSodaSurfaceForClassName(name)!=SGSodaSurfaceUnknown;
 }
