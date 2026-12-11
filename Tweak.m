@@ -95,6 +95,13 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
         }
     }
 }
+static void sgHideESTabBackdrop(UIView *bar, UIView *view, UIView *content) {
+    if (!view || view == content || [content isDescendantOfView:view] ||
+        [view isKindOfClass:UIControl.class] || view.hidden) return;
+    [sgViewMap(bar, &sgBackdropHidden) setObject:@NO forKey:view];
+    view.hidden = YES;
+}
+
 static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     NSDictionary<NSString *,UIView *> *confirmed=SGNativeTabBarConfirmedViews(bar, @"22.0.0");
     UIView *bg=confirmed[@"backgroundView"];
