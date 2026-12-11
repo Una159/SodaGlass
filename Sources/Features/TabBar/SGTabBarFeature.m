@@ -490,3 +490,33 @@ NSString *SGTabBarFeatureProxyPresentationProblem(UITabBar *proxyBar, UITabBar *
                 (unsigned long)hits,(unsigned long)expected];
     return nil;
 }
+
+static char SGTabBarProxyActiveKey;
+static char SGTabBarProxyRetryKey;
+
+BOOL SGTabBarFeatureProxyIsActive(UITabBar *hostBar) {
+    return hostBar && [objc_getAssociatedObject(hostBar,&SGTabBarProxyActiveKey) boolValue];
+}
+
+void SGTabBarFeatureSetProxyActive(UITabBar *hostBar, BOOL active) {
+    if (!hostBar) return;
+    objc_setAssociatedObject(hostBar,&SGTabBarProxyActiveKey,active ? @YES : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+BOOL SGTabBarFeatureProxyRetryPending(UITabBar *hostBar) {
+    if (!hostBar) return NO;
+    return [objc_getAssociatedObject(hostBar,&SGTabBarProxyRetryKey) doubleValue] > CACurrentMediaTime();
+}
+
+void SGTabBarFeatureScheduleProxyRetry(UITabBar *hostBar, NSTimeInterval delay) {
+    if (!hostBar) return;
+    NSTimeInterval safeDelay=MAX(0.0,delay);
+    objc_setAssociatedObject(hostBar,&SGTabBarProxyRetryKey,
+                             @(CACurrentMediaTime()+safeDelay),
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+void SGTabBarFeatureClearProxyRetry(UITabBar *hostBar) {
+    if (!hostBar) return;
+    objc_setAssociatedObject(hostBar,&SGTabBarProxyRetryKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
