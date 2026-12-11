@@ -56,6 +56,13 @@ NSDictionary<NSString *, UIView *> *SGNativeTabBarConfirmedViews(UIView *tabBar,
 }
 
 
+
+NSUInteger SGNativeTabBarSelectedIndex(UITabBar *tabBar) {
+    if (!SGNativeTabBarIsHost(tabBar) || !tabBar.selectedItem) return NSNotFound;
+    NSUInteger index=[tabBar.items indexOfObjectIdenticalTo:tabBar.selectedItem];
+    return index < tabBar.items.count ? index : NSNotFound;
+}
+
 UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
     if (!SGNativeTabBarIsHost(tabBar) || !descendant || ![descendant isDescendantOfView:tabBar]) return nil;
     UIView *view=descendant;
