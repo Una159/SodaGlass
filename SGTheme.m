@@ -339,7 +339,11 @@ static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,
     if (!*budget || depth>35 || !visible(v,w)) return;
     --*budget;
     NSString *hide=hideKey(v);
-    if (hide && pref(hide,NO)) { [hiddenWidgets setObject:hide forKey:v]; v.hidden=YES; return; }
+    if (hide && pref(@"SodaGlass.enabled",YES) && pref(hide,NO)) {
+        [hiddenWidgets setObject:hide forKey:v];
+        v.hidden=YES;
+        return;
+    }
     BOOL tabApplied=NO,tabMaterial=NO,tabGlass=NO,tabBlur=NO;
     if (SGThemeTabProbe(v,&tabApplied,&tabMaterial,&tabGlass,&tabBlur)) { bump(@"tab",@"matched"); if(tabApplied) bump(@"tab",@"applied"); if(tabMaterial) bump(@"tab",@"material"); if(tabGlass) bump(@"tab",@"glass"); if(tabBlur) bump(@"tab",@"blur"); return; }
     NSString *module=moduleFor(v,w);
@@ -359,7 +363,15 @@ void SGThemeRefresh(void) {
     @try {
         if (!states) states=[NSMapTable weakToStrongObjectsMapTable];
         if (!hiddenWidgets) hiddenWidgets=[NSMapTable weakToStrongObjectsMapTable];
-        for (UIView *v in hiddenWidgets.keyEnumerator.allObjects) { NSString *key=[hiddenWidgets objectForKey:v]; if (!pref(key,NO) || ![hideKey(v) isEqual:key]) { if(v.hidden) v.hidden=NO; [hiddenWidgets removeObjectForKey:v]; } }
+        for (UIView *v in hiddenWidgets.keyEnumerator.allObjects) {
+            NSString *key=[hiddenWidgets objectForKey:v];
+            // Disabling the tweak must release visibility changes it owns.
+            if (!pref(@"SodaGlass.enabled",YES) || !pref(key,NO) ||
+                ![hideKey(v) isEqual:key]) {
+                if (v.hidden) v.hidden=NO;
+                [hiddenWidgets removeObjectForKey:v];
+            }
+        }
         counts=[NSMutableDictionary dictionary];
         for (UIView *v in states.keyEnumerator.allObjects) {
             SGThemeState *s=[states objectForKey:v];
