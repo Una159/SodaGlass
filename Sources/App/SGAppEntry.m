@@ -145,7 +145,7 @@ static char SGSettingsEmbeddedEntryKey;
     if (newlyInserted) {
         NSArray<UIView *> *siblings=[scroll.subviews copy];
         for (UIView *view in siblings) {
-            if (view==row || view==scroll.verticalScrollIndicator || view==scroll.horizontalScrollIndicator) continue;
+            if (view==row) continue;
             CGRect frame=view.frame;
             if (CGRectGetMinY(frame)+0.5>=desiredY) {
                 frame.origin.y+=height+gap;
