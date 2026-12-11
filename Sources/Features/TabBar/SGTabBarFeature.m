@@ -172,6 +172,7 @@ BOOL SGTabBarFeaturePlaceGlassBelowAnchor(UIView *hostView,
 }
 
 static char SGTabBarConfirmedBackdropHiddenKey;
+static char SGTabBarConfirmedBackdropColorsKey;
 
 void SGTabBarFeatureSuppressConfirmedBackdrops(UIView *hostView,
                                                UIView *contentView,
@@ -207,8 +208,6 @@ void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView) {
     }
     objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropColorsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
-
-static char SGTabBarConfirmedBackdropColorsKey;
 
 static void SGTabBarFeatureClearConfirmedColor(UITabBar *hostBar, UIView *view) {
     if (!hostBar || !view) return;
