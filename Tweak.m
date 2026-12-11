@@ -288,11 +288,10 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         SGTabBarFeatureMountProxyBar(proxy,bar);
     }
     NSArray *visibleIndices=sgVisibleTabIndices();
-    NSMutableArray *currentIndices=[NSMutableArray array];
-    for (UITabBarItem *item in proxy.items) [currentIndices addObject:@(item.tag)];
     NSArray<UITabBarItem *> *hostItems=SGTabBarFeatureItems(snapshot,bar);
     if (!hostItems) return sgStatus(bar,@"宿主标签快照已失效");
-    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,hostItems) || ![currentIndices isEqual:visibleIndices]) {
+    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,hostItems) ||
+        !SGTabBarFeatureProxyMatchesVisibleIndices(proxy,visibleIndices)) {
         needsValidation=YES;
         // Restore the old controls before binding replacements.
         SGTabBarFeatureRestoreProxyHiddenViews(bar);
