@@ -232,7 +232,13 @@ BOOL SGTabBarFeatureApplyExactBackdrop(UITabBar *hostBar,
     if (!background || !content) return NO;
     if (!SGNativeTabBarDirectChild(hostBar,content) ||
         !SGNativeTabBarDirectChild(hostBar,background)) return NO;
+    UIView *anchor=SGNativeTabBarContentAnchor(hostBar,content);
+    if (!anchor || anchor.superview != hostBar ||
+        glass == anchor || anchor == background) return NO;
 
+    // Validate the insertion point before changing host colors or hiding backgrounds.
+    // A rejected hierarchy must leave the original presentation untouched.
+    if (!SGTabBarFeaturePlaceGlassBelowAnchor(hostBar,glass,anchor)) return NO;
     SGTabBarFeatureClearConfirmedColor(hostBar,hostBar);
     SGTabBarFeatureClearConfirmedColor(hostBar,background);
     SGTabBarFeatureClearConfirmedColor(hostBar,content);
@@ -249,8 +255,7 @@ BOOL SGTabBarFeatureApplyExactBackdrop(UITabBar *hostBar,
         [backdrops addObject:view];
     }
     SGTabBarFeatureSuppressConfirmedBackdrops(hostBar,content,glass,backdrops);
-    UIView *anchor=SGNativeTabBarContentAnchor(hostBar,content);
-    return anchor && SGTabBarFeaturePlaceGlassBelowAnchor(hostBar,glass,anchor);
+    return YES;
 }
 
 BOOL SGTabBarFeatureAlignGlassToProxyPlatter(UITabBar *hostBar,
