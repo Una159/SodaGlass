@@ -34,4 +34,9 @@ FOUNDATION_EXPORT void SGTabBarFeatureUpdateFloatingGlass(UIView *hostView,
                                                           CGFloat alpha,
                                                           BOOL geometryOwnedExternally);
 
+FOUNDATION_EXPORT UIVisualEffectView * _Nullable SGTabBarFeatureEnsureFloatingGlass(UIView *hostView,
+                                                                                    UIVisualEffectView * _Nullable existingGlass,
+                                                                                    UIVisualEffect * _Nullable effect);
+FOUNDATION_EXPORT void SGTabBarFeatureRemoveFloatingGlass(UIVisualEffectView * _Nullable glass);
+
 NS_ASSUME_NONNULL_END
