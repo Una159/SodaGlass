@@ -202,7 +202,7 @@ static NSString *sgInteractionReport(void) {
     if (!control || index >= self.hostControls.count || self.hostControls[index] != control ||
         index >= self.hostItems.count || self.hostItems[index] != snapshot.items[index]) return;
     UIControlEvents event = SGNativeTabBarForwardingEvent(control);
-    if (event && control.enabled && [control isDescendantOfView:host]) {
+    if (event && SGNativeTabBarCanForwardControl(host,control)) {
         BOOL switching=SGNativeTabBarSelectedIndex(host)!=index;
         sgForwarded++;
         if (switching) sgSwitchAttempts++;
@@ -362,7 +362,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     CGFloat lastX = -CGFLOAT_MAX;
     for (UIControl *c in controls) {
         CGRect r = [c convertRect:c.bounds toView:bar];
-        if (!SGNativeTabBarForwardingEvent(c)) return sgStatus(bar,[NSString stringWithFormat:@"宿主按钮未注册可转发事件：%lu",(unsigned long)[controls indexOfObjectIdenticalTo:c]]);
+        if (!SGNativeTabBarCanForwardControl(bar,c)) return sgStatus(bar,[NSString stringWithFormat:@"宿主按钮当前不可安全转发：%lu",(unsigned long)[controls indexOfObjectIdenticalTo:c]]);
         if (c.bounds.size.width < 20 || c.bounds.size.height < 20 ||
             CGRectGetMidX(r) <= lastX || (c.hidden && ![alreadyHidden objectForKey:c]))
             return sgStatus(bar,@"宿主按钮尚未布局或已有隐藏项");
@@ -522,7 +522,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
     if (!snapshot || snapshot.selectedIndex==2 ||
         !sgSameObjects(proxy.hostControls,snapshot.controls) || !sgSameObjects(proxy.hostItems,snapshot.items)) return;
     UIControl *center=SGNativeTabBarControlAtIndex(snapshot,bar,2);
-    if (!center || !center.enabled) return;
+    if (!center || !SGNativeTabBarCanForwardControl(bar,center)) return;
     UIControlEvents event=SGNativeTabBarForwardingEvent(center);
     if (event) [center sendActionsForControlEvents:event];
     [bar setNeedsLayout];
