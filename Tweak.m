@@ -123,12 +123,7 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     // The glass stays directly behind the original content (above decorative siblings).
     UIView *anchor=SGNativeTabBarContentAnchor(bar,content);
     if (!anchor) return NO;
-    NSArray *children=bar.subviews;
-    NSUInteger gi=[children indexOfObjectIdenticalTo:glass];
-    NSUInteger ai=[children indexOfObjectIdenticalTo:anchor];
-    if (ai != NSNotFound && (gi == NSNotFound || gi + 1 != ai))
-        [bar insertSubview:glass belowSubview:anchor];
-    return YES;
+    return SGTabBarFeaturePlaceGlassBelowAnchor(bar,glass,anchor);
 }
 // A separate UIKit bar; it owns presentation only. The host owns every navigation action.
 @interface SGNativeProxyBar : UITabBar <UITabBarDelegate>
