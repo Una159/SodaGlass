@@ -16,6 +16,8 @@
 #import "Sources/Diagnostics/Playback/SGPlaybackConfidence.h"
 #import "Sources/Diagnostics/Playback/SGPlaybackPromotion.h"
 #import "Sources/Diagnostics/Playback/SGPlaybackAdapterSuggestion.h"
+#import "Sources/Diagnostics/Playback/SGPlaybackHealth.h"
+#import "Sources/Adapters/Soda22/SGSoda22AdapterHealth.h"
 #import "Sources/Features/Playback/SGPlaybackState.h"
 #import "Sources/Features/Playback/SGPlaybackPresentation.h"
 #import "Sources/Features/Playback/SGPlaybackGlassRenderer.h"
@@ -791,6 +793,8 @@ static void sgRefresh(UIView *v) {
     [report appendString:SGPlaybackConfidenceReport()];
     [report appendString:SGPlaybackPromotionReport()];
     [report appendString:SGPlaybackAdapterSuggestionReport()];
+    [report appendString:SGSoda22AdapterHealthReport()];
+    [report appendFormat:@"%@\n",SGPlaybackHealthReport()];
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
@@ -824,7 +828,7 @@ __attribute__((constructor)) static void sgInit(void) {
             SGPlaybackTransitionRefresh();
             SGPlaybackPresentationRefresh();
             UIWindow *window=host.window;
-            if (window) { SGChromeEnvironmentObserve(window); SGChromePolicyRefresh(window); SGChromeLayoutApply(window,SGChromePolicyRecommendedLift()); }
+            if (window) { SGChromeEnvironmentObserve(window); SGChromePolicyRefresh(window); SGChromeLayoutApply(window,SGChromePolicyRecommendedLift()); SGPlaybackHealthObserve(window); }
         });
         Class container=NSClassFromString(@"LunaTabBarContainerController");
         SEL layout=@selector(viewDidLayoutSubviews);
@@ -873,6 +877,7 @@ __attribute__((constructor)) static void sgInit(void) {
                     SGChromeEnvironmentObserve(active);
                     SGChromePolicyRefresh(active);
                     SGChromeLayoutApply(active,SGChromePolicyRecommendedLift());
+                    SGPlaybackHealthObserve(active);
                     [debugger capture:active];
                 } else SGThemeRefresh();
             }
