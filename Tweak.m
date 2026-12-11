@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.22"
+#define SG_VERSION @"1.0.23"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -1081,7 +1081,7 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?4:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?3:2; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?4:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"Studio",@"外观与页面组件",@"玻璃材质",@"底栏",@"隐藏与精简",@"规则与诊断",@"维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if(section==0) return @"动态氛围、原生玻璃、极简静态三种 Studio 外观可即时切换。";
@@ -1142,17 +1142,23 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     } else if(path.section==4){
         NSArray *titles=@[@"隐藏整个底栏",@"隐藏金币挂件",@"隐藏听歌时长卡片"]; NSArray *symbols=@[@"rectangle.slash",@"dollarsign.circle",@"clock"]; cell=[self baseCell:titles[path.row] detail:@"可随时恢复" symbol:symbols[path.row]]; UISwitch *sw=[UISwitch new]; sw.tag=300+path.row; sw.on=sgOption(@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][path.row],NO); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
     } else if(path.section==5){
-        NSArray *titles=@[@"组件索引",@"深度点选诊断",@"一键完整诊断并复制"]; NSArray *details=@[@"二进制类、Swift 类型、selector 与真机目标映射",@"关闭设置后点选目标控件",@"导出页面、布局、事件与最近点选结果"]; NSArray *symbols=@[@"shippingbox",@"scope",@"doc.on.doc"]; cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]]; cell.selectionStyle=UITableViewCellSelectionStyleDefault; if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+        NSArray *titles=@[@"组件诊断日志",@"复制完整诊断日志"]; NSArray *details=@[@"查看二进制索引、运行时组件、层级、交互与适配状态",@"复制当前页面与已记录页面的组件诊断日志"]; NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"]; cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]]; cell.selectionStyle=UITableViewCellSelectionStyleDefault; if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     } else {
-        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.16 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
+        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.23 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
     }
     if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"]; if(!cell.selectionStyle) cell.selectionStyle=UITableViewCellSelectionStyleNone; return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if(path.section==5 && path.row==1){ UIWindow *w=self.hostWindow; id dbg=[NSClassFromString(@"SGDebug") new]; [dbg setValue:w forKey:@"window"]; [self dismissViewControllerAnimated:YES completion:^{ if([dbg respondsToSelector:@selector(installPicker)]) [dbg performSelector:@selector(installPicker)]; }]; }
-    else if(path.section==5 && path.row==2){ UIWindow *w=self.hostWindow; [self dismissViewControllerAnimated:YES completion:^{ sgCopyUnifiedDiagnosis(w); }]; }
-    else if(path.section==5 && path.row==0){ UIAlertController *a=[UIAlertController alertControllerWithTitle:@"组件索引" message:@"二进制静态组件索引将与 Deep Inspector 真机结果合并，作为后续指令驱动修改的主要定位依据。" preferredStyle:UIAlertControllerStyleAlert]; [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]]; [self presentViewController:a animated:YES completion:nil]; }
+    if(path.section==5 && path.row==0){
+        UIWindow *w=self.hostWindow; if(!w) return;
+        UITextView *text=[UITextView new]; text.editable=NO; text.selectable=YES; text.alwaysBounceVertical=YES;
+        text.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular]; text.text=sgDiagSnapshot(w);
+        UIViewController *vc=[UIViewController new]; vc.title=@"组件诊断日志"; vc.view.backgroundColor=UIColor.systemBackgroundColor;
+        text.translatesAutoresizingMaskIntoConstraints=NO; [vc.view addSubview:text];
+        [NSLayoutConstraint activateConstraints:@[[text.leadingAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.leadingAnchor constant:12],[text.trailingAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.trailingAnchor constant:-12],[text.topAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.topAnchor constant:8],[text.bottomAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.bottomAnchor constant:-8]]];
+        [self.navigationController pushViewController:vc animated:YES];
+    } else if(path.section==5 && path.row==1){ sgCopyUnifiedDiagnosis(self.hostWindow); }
     else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
 }
 @end
@@ -1388,40 +1394,11 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
 - (void)menu:(UILongPressGestureRecognizer *)g {
     if(g.state!=UIGestureRecognizerStateBegan) return;
     UIWindow *w=(UIWindow *)g.view; self.window=w;
-    UIViewController *vc=sgPresenter(w); if(!vc || [vc isKindOfClass:UIAlertController.class]) return;
-    [self capture:w];
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"SodaGlass" message:@"外观设置与兼容性诊断" preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"插件设置中心" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-            UIViewController *presenter=sgPresenter(w);
-            if (!presenter || [presenter isKindOfClass:UIAlertController.class]) return;
-            SGSettingsController *settings=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
-            settings.hostWindow=w;
-            UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:settings];
-            [presenter presentViewController:nav animated:YES completion:nil];
-        });
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:sgEnabled()?@"关闭玻璃":@"开启玻璃" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [[NSUserDefaults standardUserDefaults] setBool:!sgEnabled() forKey:@"SodaGlass.enabled"]; sgRefresh(w); }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"调整玻璃参数" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
-        UIAlertController *b=[UIAlertController alertControllerWithTitle:@"玻璃参数" message:@"边距 / 底部留白 / 圆角 / 不透明度" preferredStyle:UIAlertControllerStyleAlert];
-        NSArray *keys=@[@"SodaGlass.inset",@"SodaGlass.lift",@"SodaGlass.radius",@"SodaGlass.alpha"];
-        NSArray *defaults=@[@12,@4,@24,@1];
-        for(NSUInteger i=0;i<keys.count;i++) [b addTextFieldWithConfigurationHandler:^(UITextField *f){f.keyboardType=UIKeyboardTypeDecimalPad; NSNumber *value=[[NSUserDefaults standardUserDefaults] objectForKey:keys[i]] ?: defaults[i]; f.text=value.stringValue;}];
-        [b addAction:[UIAlertAction actionWithTitle:@"应用" style:UIAlertActionStyleDefault handler:^(UIAlertAction *y){for(NSUInteger i=0;i<keys.count;i++) [[NSUserDefaults standardUserDefaults] setDouble:b.textFields[i].text.doubleValue forKey:keys[i]]; sgRefresh(w); }]];
-        [b addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[sgPresenter(w) presentViewController:b animated:YES completion:nil];});
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"深度点选诊断" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-            if(self.picker) [w removeGestureRecognizer:self.picker];
-            UITapGestureRecognizer *pick=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pick:)];
-            pick.cancelsTouchesInView=YES; self.picker=pick; [w addGestureRecognizer:pick];
-        });
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"一键诊断并复制" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){ [self copyUnified:w]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){SGThemeReset(); for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"mini",@"inset",@"lift",@"radius",@"alpha",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; sgRefresh(w);}]];
-    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [vc presentViewController:a animated:YES completion:nil];
+    UIViewController *presenter=sgPresenter(w); if(!presenter || [presenter isKindOfClass:UIAlertController.class]) return;
+    SGSettingsController *settings=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    settings.hostWindow=w;
+    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:settings];
+    [presenter presentViewController:nav animated:YES completion:nil];
 }
 @end
 static SGDebug *debugger;
