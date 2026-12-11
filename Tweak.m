@@ -96,13 +96,6 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
         }
     }
 }
-static void sgHideESTabBackdrop(UIView *bar, UIView *view, UIView *content) {
-    if (!view || view == content || [content isDescendantOfView:view] ||
-        [view isKindOfClass:UIControl.class] || view.hidden) return;
-    [sgViewMap(bar, &sgBackdropHidden) setObject:@NO forKey:view];
-    view.hidden = YES;
-}
-
 static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     NSDictionary<NSString *,UIView *> *confirmed=SGNativeTabBarConfirmedViews(bar, @"22.0.0");
     UIView *bg=confirmed[@"backgroundView"];
@@ -116,10 +109,12 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     sgClearColor(bar, bg);
     sgClearColor(bar, content);
     // Native identifies confirmed/system decorative candidates; presentation owns reversible suppression.
-    for (UIView *backdrop in SGNativeTabBarDecorativeBackdrops(bar, @"22.0.0")) {
+    NSMutableArray<UIView *> *confirmedBackdrops=[NSMutableArray array];
+    for (UIView *backdrop in SGNativeTabBarDecorativeBackdrops(bar,@"22.0.0")) {
         if (backdrop != glass && sgMatchesBarGeometry(backdrop,bar))
-            sgHideESTabBackdrop(bar,backdrop,content);
+            [confirmedBackdrops addObject:backdrop];
     }
+    SGTabBarFeatureSuppressConfirmedBackdrops(bar,content,glass,confirmedBackdrops);
     // The glass stays directly behind the original content (above decorative siblings).
     UIView *anchor=SGNativeTabBarContentAnchor(bar,content);
     if (!anchor) return NO;
@@ -556,6 +551,7 @@ static char lunaTarget;
 static void sgCustom(UIView *bar) {
     UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
     if (!sgTabEnabled() || !bar.window) {
+        SGTabBarFeatureRestoreConfirmedBackdrops(bar);
         sgRestoreBackdrops(bar);
         [glass removeFromSuperview];
         objc_setAssociatedObject(bar, &sgGlass, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -635,7 +631,8 @@ static void sgApplyESTabBar(UIView *bar) {
             if (!savedHidden && !bar.hidden) {
                 objc_setAssociatedObject(bar,&sgUserHiddenBar,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
-            sgRestoreProxy(bar); sgRestoreBackdrops(bar);
+            sgRestoreProxy(bar); SGTabBarFeatureRestoreConfirmedBackdrops(bar);
+        sgRestoreBackdrops(bar);
             if ([bar isKindOfClass:UITabBar.class]) sgRestore((UITabBar *)bar);
             if (!bar.hidden) bar.hidden=YES;
             sgStatus(bar,@"底栏已隐藏；双指长按可恢复");
@@ -650,7 +647,8 @@ static void sgApplyESTabBar(UIView *bar) {
         BOOL native = [bar isKindOfClass:UITabBar.class];
         if (!eligible) {
             sgStatus(bar,sgTabEnabled() ? @"当前底栏未显示" : @"底栏模块已关闭");
-            sgRestoreBackdrops(bar);
+            SGTabBarFeatureRestoreConfirmedBackdrops(bar);
+        sgRestoreBackdrops(bar);
             if (native) sgRestore((UITabBar *)bar);
             else {
                 [objc_getAssociatedObject(bar, &sgGlass) removeFromSuperview];
@@ -671,7 +669,8 @@ static void sgApplyESTabBar(UIView *bar) {
         } else if (transparentTab) {
             sgSuppressBackdrops(bar, bar, nil);
         } else {
-            sgRestoreBackdrops(bar);
+            SGTabBarFeatureRestoreConfirmedBackdrops(bar);
+        sgRestoreBackdrops(bar);
         }
         if (glass) glass.hidden = !floatingGlass;
         // Only the group observed in the device report, never the full-screen wrapper.
