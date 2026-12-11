@@ -11,34 +11,30 @@ static char SGSettingsOverlayKey;
 
 @implementation SGAppSettingsEntry
 
-- (void)openFromControl:(UIControl *)control {
-    UIView *view=control;
-    while (view && ![view isKindOfClass:UIWindow.class]) view=view.superview;
-    UIWindow *window=(UIWindow *)view;
-    if (!window) return;
+- (void)presentSettingsFromController:(UIViewController *)controller {
+    if (!controller || !controller.isViewLoaded || !controller.view.window ||
+        controller.isBeingDismissed || controller.isBeingPresented ||
+        controller.presentedViewController || controller.transitionCoordinator) return;
 
-    UIViewController *presenter=window.rootViewController;
-    while (presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed)
-        presenter=presenter.presentedViewController;
-    if (!presenter || [presenter isKindOfClass:UIAlertController.class]) return;
-
+    UIWindow *window=controller.view.window;
     UIViewController *settings=SGSettingsViewController(window);
     UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:settings];
-    [presenter presentViewController:navigation animated:YES completion:nil];
+    navigation.modalPresentationStyle=UIModalPresentationPageSheet;
+    [controller presentViewController:navigation animated:YES completion:nil];
+}
+
+- (void)openFromControl:(UIControl *)control {
+    if (!control.window || !control.enabled) return;
+    UIResponder *responder=control;
+    while (responder && ![responder isKindOfClass:UIViewController.class])
+        responder=responder.nextResponder;
+    if ([responder isKindOfClass:UIViewController.class])
+        [self presentSettingsFromController:(UIViewController *)responder];
 }
 
 - (void)openFromBarButton:(UIBarButtonItem *)sender {
     UIViewController *controller=objc_getAssociatedObject(sender,&SGSettingsButtonKey);
-    if (!controller || !controller.view.window) return;
-    UIWindow *window=controller.view.window;
-    UIViewController *presenter=controller;
-    while (presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed)
-        presenter=presenter.presentedViewController;
-    if ([presenter isKindOfClass:UIAlertController.class]) return;
-
-    UIViewController *settings=SGSettingsViewController(window);
-    UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:settings];
-    [presenter presentViewController:navigation animated:YES completion:nil];
+    [self presentSettingsFromController:controller];
 }
 
 - (void)installEntryForController:(UIViewController *)controller {
