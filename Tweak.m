@@ -26,6 +26,7 @@ static void sgUpdateMini(UITabBar *bar);
 static void sgWatchMini(UITabBar *bar);
 static void sgRemoveMini(UIView *bar);
 static void sgRefresh(UIView *v);
+static void sgScheduleESTab(UIView *bar);
 
 static char sgUserHiddenBar;
 static char sgOriginal, sgGlass, sgPendingLayout, sgTabMaterial;
@@ -214,6 +215,15 @@ static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
     // A failed presentation must never leave a touch-intercepting proxy mounted.
     // Retry remains scheduled on the host; teardown restores original controls.
     sgRestoreProxy(bar);
+    __weak UITabBar *weakBar=bar;
+    // A cooldown alone cannot recover if UIKit does not emit another layout.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(4.1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        UITabBar *host=weakBar;
+        if (!host || !host.window || !sgTabEnabled() ||
+            SGTabBarFeatureProxyRetryPending(host)) return;
+        sgScheduleESTab(host);
+    });
     return sgStatus(bar,status);
 }
 static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
