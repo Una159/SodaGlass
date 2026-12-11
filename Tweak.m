@@ -30,7 +30,7 @@ static void sgRefresh(UIView *v);
 static char sgUserHiddenBar;
 static char sgOriginal, sgGlass, sgPendingLayout, sgTabMaterial;
 static IMP originalLayout;
-static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey, sgProxyHidden, sgProxyActive, sgProxyRetry;
+static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey, sgProxyActive, sgProxyRetry;
 static NSHashTable<UITabBar *> *sgProxies;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
 static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
@@ -188,21 +188,11 @@ static NSString *sgInteractionReport(void) {
 static void sgRestoreProxy(UIView *bar) {
     sgRemoveMini(bar);
     objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
-    for (UIView *view in saved.keyEnumerator) {
-        if (view.hidden) view.hidden = [[saved objectForKey:view] boolValue];
-    }
-    objc_setAssociatedObject(bar,&sgProxyHidden,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGTabBarFeatureRestoreProxyHiddenViews(bar);
     [objc_getAssociatedObject(bar,&sgProxyKey) removeFromSuperview];
     objc_setAssociatedObject(bar,&sgProxyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *glass = objc_getAssociatedObject(bar,&sgGlass);
     if (glass.hidden) glass.hidden = NO;
-}
-static void sgProxyHide(UIView *bar, UIView *view) {
-    if (!view.hidden) {
-        [sgViewMap(bar,&sgProxyHidden) setObject:@NO forKey:view];
-        view.hidden = YES;
-    }
 }
 static BOOL sgSameObjects(NSArray *a, NSArray *b) {
     if (a.count != b.count) return NO;
@@ -283,9 +273,8 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!controls) return sgStatus(bar,@"宿主控件快照已失效");
     if (!SGNativeTabBarSnapshotHasStableLayout(snapshot,bar))
         return sgStatus(bar,@"宿主按钮尚未完成稳定布局或事件校验");
-    NSMapTable *alreadyHidden = objc_getAssociatedObject(bar,&sgProxyHidden);
     for (UIControl *control in controls)
-        if (control.hidden && ![alreadyHidden objectForKey:control])
+        if (control.hidden && !SGTabBarFeatureViewWasHiddenByProxy(bar,control))
             return sgStatus(bar,@"宿主存在非 SodaGlass 隐藏项");
     SGNativeProxyBar *proxy = objc_getAssociatedObject(bar,&sgProxyKey);
     BOOL needsValidation = ![objc_getAssociatedObject(bar,&sgProxyActive) boolValue];
@@ -308,9 +297,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,hostItems) || ![currentIndices isEqual:visibleIndices]) {
         needsValidation=YES;
         // Restore the old controls before binding replacements.
-        NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
-        for (UIView *view in saved.keyEnumerator) if (view.hidden) view.hidden = [[saved objectForKey:view] boolValue];
-        objc_setAssociatedObject(bar,&sgProxyHidden,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGTabBarFeatureRestoreProxyHiddenViews(bar);
         objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         proxy.hostControls = controls;
         proxy.hostItems = hostItems;
@@ -329,11 +316,11 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         if (problem) return sgProxyFail(bar,problem);
     }
     objc_setAssociatedObject(bar,&sgProxyActive,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    for (UIControl *control in controls) sgProxyHide(bar,control);
+    for (UIControl *control in controls) SGTabBarFeatureHideViewForProxy(bar,control);
     for (UIView *child in [bar.subviews copy]) {
         NSString *name=NSStringFromClass(child.class);
         if ([name isEqualToString:@"UITabBarButton"] || [name isEqualToString:@"_UITabBarButton"])
-            sgProxyHide(bar,child);
+            SGTabBarFeatureHideViewForProxy(bar,child);
     }
     UIView *glass=objc_getAssociatedObject(bar,&sgGlass);
     // Keep the shared material behind the proxy; UIKit supplies only its native selection UI.
