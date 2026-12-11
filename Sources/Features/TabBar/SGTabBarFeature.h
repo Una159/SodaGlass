@@ -95,4 +95,8 @@ FOUNDATION_EXPORT BOOL SGTabBarFeatureProxyRetryPending(UITabBar *hostBar);
 FOUNDATION_EXPORT void SGTabBarFeatureScheduleProxyRetry(UITabBar *hostBar, NSTimeInterval delay);
 FOUNDATION_EXPORT void SGTabBarFeatureClearProxyRetry(UITabBar *hostBar);
 
+FOUNDATION_EXPORT NSString *SGTabBarFeatureRecordProxyFailure(UITabBar *hostBar,
+                                                              NSString *reason,
+                                                              NSTimeInterval retryDelay);
+
 NS_ASSUME_NONNULL_END
