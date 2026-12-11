@@ -222,10 +222,18 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) return sgStatus(bar,@"原生底栏代理未需要");
     if (SGTabBarFeatureProxyRetryPending(bar)) return NO;
     UIView *parent=bar.superview;
-    if (!parent || !sgVisibleIn(bar,bar.window)) return sgStatus(bar,@"宿主底栏当前不可见");
-    if (@available(iOS 26.0,*)) {} else return sgStatus(bar,@"系统低于 iOS 26");
-    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"])
+    if (!parent || !sgVisibleIn(bar,bar.window)) {
+        sgRestoreProxy(bar);
+        return sgStatus(bar,@"宿主底栏当前不可见");
+    }
+    if (@available(iOS 26.0,*)) {} else {
+        sgRestoreProxy(bar);
+        return sgStatus(bar,@"系统低于 iOS 26");
+    }
+    if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"]) {
+        sgRestoreProxy(bar);
         return sgStatus(bar,@"未验证的宿主版本");
+    }
     SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(bar);
     if (!snapshot) return sgProxyFail(bar,@"宿主底栏结构未通过 5 项完整性校验");
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
