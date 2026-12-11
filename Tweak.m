@@ -31,7 +31,7 @@ static void sgScheduleESTab(UIView *bar);
 static char sgUserHiddenBar;
 static char sgOriginal, sgGlass, sgPendingLayout, sgTabMaterial;
 static IMP originalLayout;
-static char sgBackdropColors, sgBackdropHidden, sgApplying;
+static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyRetryToken;
 static NSHashTable<UITabBar *> *sgProxies;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
 static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
@@ -215,12 +215,17 @@ static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
     // A failed presentation must never leave a touch-intercepting proxy mounted.
     // Retry remains scheduled on the host; teardown restores original controls.
     sgRestoreProxy(bar);
+    // A new failure supersedes any earlier queued recovery callback.
+    NSObject *token=[NSObject new];
+    objc_setAssociatedObject(bar,&sgProxyRetryToken,token,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UITabBar *weakBar=bar;
     // A cooldown alone cannot recover if UIKit does not emit another layout.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(4.1 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         UITabBar *host=weakBar;
-        if (!host || !host.window || !sgTabEnabled() ||
+        if (!host || objc_getAssociatedObject(host,&sgProxyRetryToken)!=token) return;
+        objc_setAssociatedObject(host,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!host.window || !sgTabEnabled() ||
             SGTabBarFeatureProxyRetryPending(host)) return;
         sgScheduleESTab(host);
     });
@@ -236,6 +241,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         // Re-enabling it later must start from a clean state.
         sgRestoreProxy(bar);
         SGTabBarFeatureClearProxyRetry(bar);
+        objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return sgStatus(bar,@"原生底栏代理未需要");
     }
     UIView *parent=bar.superview;
@@ -306,6 +312,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         if (problem) return sgProxyFail(bar,problem);
     }
     SGTabBarFeatureSetProxyActive(bar,YES);
+    objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for (UIControl *control in controls) SGTabBarFeatureHideViewForProxy(bar,control);
     for (UIView *child in [bar.subviews copy]) {
         NSString *name=NSStringFromClass(child.class);
@@ -670,7 +677,11 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
 }
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) { sgCustom(v); if (objc_getAssociatedObject(v,&sgGlass)) sgClearColor(v,v); }
-    if (sgIsESTabBar(v)) { SGTabBarFeatureClearProxyRetry((UITabBar *)v); sgScheduleESTab(v); }
+    if (sgIsESTabBar(v)) {
+        SGTabBarFeatureClearProxyRetry((UITabBar *)v);
+        objc_setAssociatedObject(v,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        sgScheduleESTab(v);
+    }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
 }
 @interface SGDebug : NSObject
