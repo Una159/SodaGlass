@@ -553,8 +553,11 @@ static void sgApplyESTabBar(UIView *bar) {
             if (!savedHidden && !bar.hidden) {
                 objc_setAssociatedObject(bar,&sgUserHiddenBar,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
-            sgRestoreProxy(bar); SGTabBarFeatureRestoreConfirmedBackdrops(bar);
-        sgRestoreBackdrops(bar);
+            sgRestoreProxy(bar);
+            if ([bar isKindOfClass:UITabBar.class]) SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
+            objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SGTabBarFeatureRestoreConfirmedBackdrops(bar);
+            sgRestoreBackdrops(bar);
             if ([bar isKindOfClass:UITabBar.class]) sgRestore((UITabBar *)bar);
             if (!bar.hidden) bar.hidden=YES;
             sgStatus(bar,@"底栏已隐藏；双指长按可恢复");
@@ -569,8 +572,10 @@ static void sgApplyESTabBar(UIView *bar) {
         BOOL native = [bar isKindOfClass:UITabBar.class];
         if (!eligible) {
             sgStatus(bar,sgTabEnabled() ? @"当前底栏未显示" : @"底栏模块已关闭");
+            if (native) SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
+            objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             SGTabBarFeatureRestoreConfirmedBackdrops(bar);
-        sgRestoreBackdrops(bar);
+            sgRestoreBackdrops(bar);
             if (native) sgRestore((UITabBar *)bar);
             else {
                 [objc_getAssociatedObject(bar, &sgGlass) removeFromSuperview];
