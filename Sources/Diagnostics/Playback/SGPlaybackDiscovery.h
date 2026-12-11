@@ -21,6 +21,13 @@ typedef NS_ENUM(NSUInteger, SGPlaybackCandidateConfidence) {
 @property(nonatomic,copy) NSString *childClassSummary;
 @property(nonatomic,copy) NSString *hierarchyPath;
 @property(nonatomic,assign) CGRect lastWindowFrame;
+@property(nonatomic,assign) NSUInteger compactVotes;
+@property(nonatomic,assign) NSUInteger fullVotes;
+@property(nonatomic,assign) NSUInteger observationPasses;
+@property(nonatomic,assign) NSUInteger presentPasses;
+@property(nonatomic,assign) NSUInteger visibilityTransitions;
+@property(nonatomic,assign) BOOL lastPassVisible;
+@property(nonatomic,assign) NSUInteger lastSeenPass;
 @end
 
 FOUNDATION_EXPORT void SGPlaybackDiscoveryObserveTree(UIView *root);
