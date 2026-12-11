@@ -21,6 +21,7 @@ static void sgUpdateMini(UITabBar *bar);
 static void sgWatchMini(UITabBar *bar);
 static void sgRemoveMini(UIView *bar);
 static void sgRefresh(UIView *v);
+static NSString *sgDiagSnapshot(UIWindow *w);
 
 static char sgUserHiddenBar;
 static char sgOriginal, sgGlass, sgPendingLayout, sgTabMaterial;
