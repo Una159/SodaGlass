@@ -392,3 +392,21 @@ void SGTabBarFeatureRestoreProxyHiddenViews(UIView *hostView) {
     }
     objc_setAssociatedObject(hostView,&SGTabBarProxyHiddenViewsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+
+void SGTabBarFeatureMountProxyBar(UITabBar *proxyBar, UITabBar *hostBar) {
+    if (!proxyBar || !hostBar || !hostBar.superview) return;
+    SGTabBarFeatureConfigureProxyBar(proxyBar,hostBar);
+    SGTabBarFeatureLayoutProxyBar(proxyBar,hostBar);
+}
+
+void SGTabBarFeatureUnmountProxyBar(UITabBar *proxyBar,
+                                    UITabBar *hostBar,
+                                    UIVisualEffectView *glass) {
+    if (hostBar) SGTabBarFeatureRestoreProxyHiddenViews(hostBar);
+    [proxyBar removeFromSuperview];
+    SGTabBarFeatureSetSharedGlassVisible(glass,YES);
+}
+
+void SGTabBarFeatureSetSharedGlassVisible(UIVisualEffectView *glass, BOOL visible) {
+    if (glass) glass.hidden=!visible;
+}
