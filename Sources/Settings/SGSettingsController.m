@@ -181,17 +181,28 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
     } else if(path.section==5 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
     else if(path.section==6 && path.row==0){
-        // Reset every plugin-owned preference, including future feature keys.
-        // Never touch the host application's unrelated settings.
-        NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
-        for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
-            if ([key hasPrefix:SGPreferencePrefix]) [defaults removeObjectForKey:key];
-        }
-        SGThemeReset();
-        if(self.hostWindow) SGSettingsRefresh(self.hostWindow);
-        SGThemeRefresh();
-        [self setupStudioHeader];
-        [tableView reloadData];
+        // A single accidental tap must not discard all user configuration.
+        UIAlertController *confirmation=[UIAlertController alertControllerWithTitle:@"恢复默认设置"
+            message:@"将清除 SodaGlass 的全部自定义配置，汽水音乐自身设置不会受到影响。"
+            preferredStyle:UIAlertControllerStyleAlert];
+        [confirmation addAction:[UIAlertAction actionWithTitle:@"取消"
+            style:UIAlertActionStyleCancel handler:nil]];
+        __weak typeof(self) weakSelf=self;
+        [confirmation addAction:[UIAlertAction actionWithTitle:@"恢复默认"
+            style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            __strong typeof(weakSelf) strongSelf=weakSelf;
+            if (!strongSelf) return;
+            NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+            for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
+                if ([key hasPrefix:SGPreferencePrefix]) [defaults removeObjectForKey:key];
+            }
+            SGThemeReset();
+            if(strongSelf.hostWindow) SGSettingsRefresh(strongSelf.hostWindow);
+            SGThemeRefresh();
+            [strongSelf setupStudioHeader];
+            [strongSelf.tableView reloadData];
+        }]];
+        [self presentViewController:confirmation animated:YES completion:nil];
     }
 }
 @end
