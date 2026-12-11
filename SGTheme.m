@@ -122,6 +122,14 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
             NSString *pn=NSStringFromClass(p.class).lowercaseString;
             if (sgClassIs(pn,@"BNUser.MeNaviBar") && r.size.width<=64 && r.size.height<=48) return @"buttons";
         }
+        // Settings 22.0.0: keep frame/section/cell backgrounds native. Glass only the compact switch control host.
+        // SettingSwitchView is runtime-confirmed at 42x24; the actual UISwitch remains untouched for native interaction.
+        if (sgClassIs(n,@"BNUser.SettingSwitchView") && r.size.width>=38 && r.size.width<=52 &&
+            r.size.height>=22 && r.size.height<=32) return @"settings";
+        // Arrow rows are navigation content, not standalone glass surfaces. Their cells/section headers stay native.
+        if (sgClassIs(n,@"BNUser.SettingSwitchCell") || sgClassIs(n,@"BNUser.SettingArrowCell") ||
+            sgClassIs(n,@"BNUser.SettingSectionHeaderView") || sgClassIs(n,@"BNUser.SettingFrameView"))
+            return nil;
         // Explicitly keep layout/content hosts untouched.
         if (sgClassIs(n,@"BNUser.MeNaviBar") || sgClassIs(n,@"BNUser.LibraryCell") ||
             sgClassIs(n,@"BNCommonAdapter.STPageBar") || sgClassIs(n,@"BNPlay.SongTabTitleView") ||
