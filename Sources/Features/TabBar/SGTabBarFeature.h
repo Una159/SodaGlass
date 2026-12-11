@@ -72,4 +72,8 @@ FOUNDATION_EXPORT UITabBarItem * _Nullable SGTabBarFeatureProxyItemForHostIndex(
 FOUNDATION_EXPORT void SGTabBarFeatureSyncProxySelection(
     UITabBar *proxyBar, NSUInteger hostIndex);
 
+FOUNDATION_EXPORT BOOL SGTabBarFeatureViewWasHiddenByProxy(UIView *hostView, UIView *view);
+FOUNDATION_EXPORT void SGTabBarFeatureHideViewForProxy(UIView *hostView, UIView *view);
+FOUNDATION_EXPORT void SGTabBarFeatureRestoreProxyHiddenViews(UIView *hostView);
+
 NS_ASSUME_NONNULL_END
