@@ -10,12 +10,13 @@ static UIVisualEffect *SGNativeGlassEffect(void) {
     Class cls=NSClassFromString(@"UIGlassEffect");
     if (!cls) return nil;
     SEL make=NSSelectorFromString(@"effectWithStyle:");
-    if ([cls respondsToSelector:make]) {
+    if (![cls respondsToSelector:make]) return nil;
+    @try {
         id effect=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,make,0);
-        if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+        return [effect isKindOfClass:UIVisualEffect.class]?effect:nil;
+    } @catch (__unused NSException *exception) {
+        return nil;
     }
-    id effect=[[cls alloc] init];
-    return [effect isKindOfClass:UIVisualEffect.class]?effect:nil;
 }
 
 UIView *SGPlaybackGlassCreate(SGPlaybackHostRole role) {
