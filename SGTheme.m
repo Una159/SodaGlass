@@ -26,10 +26,16 @@ static BOOL pref(NSString *key,BOOL fallback) {
 BOOL SGThemeEnabled(NSString *key) {
     return pref(@"SodaGlass.enabled",YES) && pref(@"SodaGlass.modulesEnabled",YES) && pref([@"SodaGlass.module." stringByAppendingString:key],YES);
 }
-static NSInteger style(void) { return MAX(0,MIN(2,[( [NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"] ?: @2 ) integerValue])); }
+static NSInteger style(void) {
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"];
+    NSInteger selected=[value isKindOfClass:NSNumber.class] ? [value integerValue] : 2;
+    return MAX(0,MIN(2,selected));
+}
 static CGFloat number(NSString *key,CGFloat fallback,CGFloat lo,CGFloat hi) {
-    id v=[NSUserDefaults.standardUserDefaults objectForKey:key];
-    return [v isKindOfClass:NSNumber.class]?MAX(lo,MIN(hi,[v doubleValue])):fallback;
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:key];
+    CGFloat result=[value isKindOfClass:NSNumber.class] ? [value doubleValue] : fallback;
+    if (!isfinite(result)) result=fallback;
+    return MAX(lo,MIN(hi,result));
 }
 UIVisualEffect *SGThemeEffect(void) {
     Class cls=NSClassFromString(@"UIGlassEffect"); SEL make=NSSelectorFromString(@"effectWithStyle:");
