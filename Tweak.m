@@ -545,20 +545,16 @@ static void sgUpdateTabMaterial(UIVisualEffectView *glass) {
     }
 }
 static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
-        sgUpdateTabMaterial(glass);
-        CGFloat h = MAX(32, bar.bounds.size.height - bar.safeAreaInsets.bottom);
-        CGFloat inset = sgParam(@"SodaGlass.inset", 12, 0, 30);
-        CGFloat lift = sgParam(@"SodaGlass.lift", 4, 0, 12);
-        CGRect frame = CGRectMake(inset, 2, MAX(1, bar.bounds.size.width - inset*2), MAX(1,h-lift));
-        CGFloat radius = sgParam(@"SodaGlass.radius", 24, 10, 36), alpha = sgParam(@"SodaGlass.alpha", 1, 0.4, 1);
-        SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
-        BOOL aligned=[bar isKindOfClass:UITabBar.class] && [objc_getAssociatedObject(bar,&sgProxyActive) boolValue] && proxy && sgAlignProxyGlass((UITabBar *)bar,proxy);
-        if (!aligned) {
-            if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
-            if (fabs(glass.layer.cornerRadius-radius)>0.01) glass.layer.cornerRadius=radius;
-        }
-        glass.layer.cornerCurve=kCACornerCurveContinuous;
-        if (fabs(glass.alpha-alpha)>0.01) glass.alpha=alpha;
+    sgUpdateTabMaterial(glass);
+    CGFloat inset=sgParam(@"SodaGlass.inset",12,0,30);
+    CGFloat lift=sgParam(@"SodaGlass.lift",4,0,12);
+    CGFloat radius=sgParam(@"SodaGlass.radius",24,10,36);
+    CGFloat alpha=sgParam(@"SodaGlass.alpha",1,0.4,1);
+    SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
+    BOOL aligned=[bar isKindOfClass:UITabBar.class] &&
+                 [objc_getAssociatedObject(bar,&sgProxyActive) boolValue] &&
+                 proxy && sgAlignProxyGlass((UITabBar *)bar,proxy);
+    SGTabBarFeatureUpdateFloatingGlass(bar,glass,nil,inset,lift,radius,alpha,aligned);
 }
 static IMP lunaLayout;
 static char lunaTarget;
