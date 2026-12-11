@@ -183,7 +183,9 @@ static BOOL SGIsHostItemContainer(UIView *view) {
 }
 
 static void SGCollectHostItemControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
-    if (!root || depth>5 || result.count>=5) return;
+    // Collect one extra match so an unexpected sixth host control cannot
+    // be silently truncated into a seemingly valid five-tab structure.
+    if (!root || depth>5 || result.count>=6) return;
     if (SGIsHostItemContainer(root)) {
         [result addObject:(UIControl *)root];
         return;
