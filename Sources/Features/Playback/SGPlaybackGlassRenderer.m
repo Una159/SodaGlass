@@ -79,4 +79,3 @@ NSString *SGPlaybackGlassRendererReport(void) {
         UIAccessibilityIsReduceMotionEnabled()?@"yes":@"no",
         UIAccessibilityIsReduceTransparencyEnabled()?@"yes":@"no"];
 }
-}
