@@ -111,7 +111,7 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
     if(section==0) return @"常用开关集中在这里；插件总开关位于顶部状态卡。";
     if(section==1) return @"按已识别的原生组件应用效果；未命中的模块不会强行修改页面。";
     if(section==3) return @"保留汽水原始 ESTabBar 事件链；隐藏后剩余标签自动居中，至少保留一个入口。";
-    if(section==4) return @"只改变界面可见性，不删除数据。隐藏整个底栏后仍可双指长按打开 SodaGlass。";
+    if(section==4) return @"只改变界面可见性，不删除数据。隐藏整个底栏后可从汽水音乐设置页右上角打开 SodaGlass。";
     if(section==5) return @"开发诊断集中在高级工具，不影响普通使用。";
     return nil;
 }
