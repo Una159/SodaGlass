@@ -99,4 +99,8 @@ FOUNDATION_EXPORT NSString *SGTabBarFeatureRecordProxyFailure(UITabBar *hostBar,
                                                               NSString *reason,
                                                               NSTimeInterval retryDelay);
 
+FOUNDATION_EXPORT UITabBar * _Nullable SGTabBarFeatureProxyBar(UITabBar *hostBar);
+FOUNDATION_EXPORT void SGTabBarFeatureSetProxyBar(UITabBar *hostBar,
+                                                  UITabBar * _Nullable proxyBar);
+
 NS_ASSUME_NONNULL_END
