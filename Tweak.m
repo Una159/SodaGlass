@@ -197,6 +197,17 @@ static void sgRestoreProxy(UIView *bar) {
     SGTabBarFeatureUnmountProxyBar(proxy,(UITabBar *)bar,glass);
     SGTabBarFeatureSetProxyBar((UITabBar *)bar,nil);
 }
+// End an intentional proxy session; unlike sgRestoreProxy, this invalidates retry work.
+static void sgCancelProxyRetry(UIView *bar) {
+    if (!bar) return;
+    if ([bar isKindOfClass:UITabBar.class])
+        SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
+    objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static void sgStopProxy(UIView *bar) {
+    sgCancelProxyRetry(bar);
+    sgRestoreProxy(bar);
+}
 static BOOL sgSameObjects(NSArray *a, NSArray *b) {
     if (a.count != b.count) return NO;
     for (NSUInteger i=0;i<a.count;i++) if (a[i] != b[i]) return NO;
@@ -239,22 +250,20 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) {
         // Disabling the proxy also cancels a pending failure cooldown.
         // Re-enabling it later must start from a clean state.
-        sgRestoreProxy(bar);
-        SGTabBarFeatureClearProxyRetry(bar);
-        objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        sgStopProxy(bar);
         return sgStatus(bar,@"原生底栏代理未需要");
     }
     UIView *parent=bar.superview;
     if (!parent || !sgVisibleIn(bar,bar.window)) {
-        sgRestoreProxy(bar);
+        sgStopProxy(bar);
         return sgStatus(bar,@"宿主底栏当前不可见");
     }
     if (@available(iOS 26.0,*)) {} else {
-        sgRestoreProxy(bar);
+        sgStopProxy(bar);
         return sgStatus(bar,@"系统低于 iOS 26");
     }
     if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"]) {
-        sgRestoreProxy(bar);
+        sgStopProxy(bar);
         return sgStatus(bar,@"未验证的宿主版本");
     }
     // Host teardown and compatibility changes take precedence over retry cooldown.
@@ -553,9 +562,7 @@ static void sgApplyESTabBar(UIView *bar) {
             if (!savedHidden && !bar.hidden) {
                 objc_setAssociatedObject(bar,&sgUserHiddenBar,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
-            sgRestoreProxy(bar);
-            if ([bar isKindOfClass:UITabBar.class]) SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
-            objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            sgStopProxy(bar);
             SGTabBarFeatureRestoreConfirmedBackdrops(bar);
             sgRestoreBackdrops(bar);
             if ([bar isKindOfClass:UITabBar.class]) sgRestore((UITabBar *)bar);
@@ -572,12 +579,12 @@ static void sgApplyESTabBar(UIView *bar) {
         BOOL native = [bar isKindOfClass:UITabBar.class];
         if (!eligible) {
             sgStatus(bar,sgTabEnabled() ? @"当前底栏未显示" : @"底栏模块已关闭");
-            if (native) SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
-            objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            sgCancelProxyRetry(bar);
             SGTabBarFeatureRestoreConfirmedBackdrops(bar);
             sgRestoreBackdrops(bar);
             if (native) sgRestore((UITabBar *)bar);
             else {
+                sgRestoreProxy(bar);
                 [objc_getAssociatedObject(bar, &sgGlass) removeFromSuperview];
                 objc_setAssociatedObject(bar, &sgGlass, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
@@ -597,6 +604,7 @@ static void sgApplyESTabBar(UIView *bar) {
             // Restore every presentation layer before retaining the host tab bar.
             SGTabBarFeatureRestoreConfirmedBackdrops(bar);
             sgRestoreBackdrops(bar);
+            sgCancelProxyRetry(bar);
             if (native) sgRestore((UITabBar *)bar);
             else sgRestoreProxy(bar);
             sgStatus(bar,@"系统玻璃不可用：已恢复原底栏");
@@ -642,8 +650,7 @@ static void sgApplyESTabBar(UIView *bar) {
         if (native && !needsProxy) {
             // The normal five-tab path bypasses sgApplyNativeProxy entirely.
             // Cancel any old cooldown/recovery callback when proxy reflow is no longer needed.
-            SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
-            objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            sgCancelProxyRetry(bar);
         }
         // Final visual rule from the full Soda UI reference set:
         // one floating glass capsule + the five original ESTabBarItemContainer controls + selected-item lens.
@@ -693,8 +700,7 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) { sgCustom(v); if (objc_getAssociatedObject(v,&sgGlass)) sgClearColor(v,v); }
     if (sgIsESTabBar(v)) {
-        SGTabBarFeatureClearProxyRetry((UITabBar *)v);
-        objc_setAssociatedObject(v,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        sgCancelProxyRetry(v);
         sgScheduleESTab(v);
     }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
