@@ -180,7 +180,19 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
     } else if(path.section==5 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
-    else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"modulesEnabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
+    else if(path.section==6 && path.row==0){
+        // Reset every plugin-owned preference, including future feature keys.
+        // Never touch the host application's unrelated settings.
+        NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+        for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
+            if ([key hasPrefix:SGPreferencePrefix]) [defaults removeObjectForKey:key];
+        }
+        SGThemeReset();
+        if(self.hostWindow) SGSettingsRefresh(self.hostWindow);
+        SGThemeRefresh();
+        [self setupStudioHeader];
+        [tableView reloadData];
+    }
 }
 @end
 
