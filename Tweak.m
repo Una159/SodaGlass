@@ -206,47 +206,6 @@ static BOOL sgVisibleIn(UIView *v, UIView *root) {
     }
     return NO;
 }
-static void sgVisibleLabels(UIView *root, SGNativeProxyBar *proxy, NSMutableSet<NSString *> *labels, NSUInteger depth) {
-    if (depth>9 || !sgVisibleIn(root,proxy)) return;
-    if ([root isKindOfClass:UILabel.class]) {
-        UILabel *label=(UILabel *)root;
-        CGRect r=[label convertRect:label.bounds toView:proxy];
-        CGRect visible=CGRectIntersection(r,proxy.bounds);
-        if (label.text.length && label.textColor && CGColorGetAlpha(label.textColor.CGColor)>0.1 &&
-            !CGRectIsNull(visible) && CGRectGetWidth(visible)>4 && CGRectGetHeight(visible)>4)
-            [labels addObject:label.text];
-    }
-    for (UIView *child in root.subviews) sgVisibleLabels(child,proxy,labels,depth+1);
-}
-static NSString *sgProxyProblem(SGNativeProxyBar *proxy) {
-    UITabBar *host=proxy.hostBar;
-    if (!host || !host.window || proxy.window!=host.window || proxy.superview!=host.superview)
-        return @"代理未进入宿主窗口";
-    if (!sgVisibleIn(host,host.window) || !sgVisibleIn(proxy,host.window) || proxy.bounds.size.width<200 || proxy.bounds.size.height<40)
-        return @"代理不可见或尺寸异常";
-    CGRect frame=[proxy convertRect:proxy.bounds toView:host.window];
-    CGRect visible=CGRectIntersection(frame,host.window.bounds);
-    if (CGRectIsNull(visible) || CGRectGetWidth(visible)<frame.size.width*0.9 || CGRectGetHeight(visible)<frame.size.height*0.8)
-        return @"代理超出屏幕";
-    NSMutableSet *labels=[NSMutableSet set];
-    sgVisibleLabels(proxy,proxy,labels,0);
-    NSUInteger count=0;
-    for (UITabBarItem *item in proxy.items) if (item.title.length && [labels containsObject:item.title]) count++;
-    NSUInteger expected=proxy.items.count;
-    if (expected<2 || expected>5 || count!=expected) return [NSString stringWithFormat:@"系统标签尚未绘制 %lu/%lu",(unsigned long)count,(unsigned long)expected];
-    // The parent must actually route touches into the new bar. Never synthesize a touch.
-    CGFloat row=MAX(28,proxy.bounds.size.height-proxy.safeAreaInsets.bottom);
-    NSUInteger hits=0;
-    CGRect platter=CGRectMake(0,0,proxy.bounds.size.width,row);
-    for (UIView *child in proxy.subviews) if ([NSStringFromClass(child.class) isEqual:@"UIKit._UITabBarItemPlatterView"]) { platter=[child convertRect:child.bounds toView:proxy]; break; }
-    for (NSUInteger i=0;i<expected;i++) {
-        CGPoint point=CGPointMake(CGRectGetMinX(platter)+CGRectGetWidth(platter)*(i+0.5)/expected,CGRectGetMidY(platter));
-        UIView *hit=[proxy.superview hitTest:[proxy convertPoint:point toView:proxy.superview] withEvent:nil];
-        if (hit && hit!=proxy && [hit isDescendantOfView:proxy]) hits++;
-    }
-    if (hits!=expected) return [NSString stringWithFormat:@"系统标签触摸路由 %lu/%lu",(unsigned long)hits,(unsigned long)expected];
-    return nil;
-}
 static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
     objc_setAssociatedObject(bar,&sgProxyRetry,@(CACurrentMediaTime()+4.0),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return sgStatus(bar,[NSString stringWithFormat:@"已保留原底栏：%@",reason]);
@@ -309,7 +268,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (SGTabBarFeatureLayoutProxyBar(proxy,bar)) needsValidation=YES;
     if (needsValidation) {
         [proxy setNeedsLayout]; [proxy layoutIfNeeded];
-        NSString *problem=sgProxyProblem(proxy);
+        NSString *problem=SGTabBarFeatureProxyPresentationProblem(proxy,bar);
         if (problem) return sgProxyFail(bar,problem);
     }
     objc_setAssociatedObject(bar,&sgProxyActive,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -724,7 +683,7 @@ __attribute__((constructor)) static void sgInit(void) {
                     sgRestoreProxy(bar); continue;
                 }
                 if ([objc_getAssociatedObject(bar,&sgProxyActive) boolValue] && sgBarVisible(bar)) {
-                    NSString *problem=sgProxyProblem(proxy);
+                    NSString *problem=SGTabBarFeatureProxyPresentationProblem(proxy,bar);
                     if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); sgScheduleESTab(bar); }
                     else sgAlignProxyGlass(bar,proxy);
                 }
