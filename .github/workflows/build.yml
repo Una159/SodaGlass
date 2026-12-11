@@ -25,15 +25,20 @@ jobs:
         run: |
           mkdir -p dist
           cp packages/*.deb dist/
-          find .theos -type f -name SodaGlass.dylib -exec cp {} dist/ \;
-          test -s dist/SodaGlass.dylib
+          # Export the exact binary shipped in the package, not a stale .theos build.
+          mkdir -p "$RUNNER_TEMP/sodaglass-package"
+          for f in dist/*.deb; do
+            dpkg-deb -I "$f"
+            dpkg-deb -x "$f" "$RUNNER_TEMP/sodaglass-package"
+          done
+          dylib="$(find "$RUNNER_TEMP/sodaglass-package" -type f -name SodaGlass.dylib -print -quit)"
+          filter="$(find "$RUNNER_TEMP/sodaglass-package" -type f -name SodaGlass.plist -print -quit)"
+          test -n "$dylib" && test -s "$dylib"
+          test -n "$filter" && test -s "$filter"
+          cp "$dylib" dist/SodaGlass.dylib
           file dist/SodaGlass.dylib
           xcrun lipo -archs dist/SodaGlass.dylib | grep -Eq '(^| )arm64( |$)'
           otool -L dist/SodaGlass.dylib
-          for f in dist/*.deb; do
-            dpkg-deb -I "$f"
-            dpkg-deb -c "$f" | grep -q 'SodaGlass.dylib'
-          done
           shasum -a 256 dist/*.deb dist/*.dylib > dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
