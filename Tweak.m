@@ -266,21 +266,9 @@ static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
     objc_setAssociatedObject(bar,&sgProxyRetry,@(CACurrentMediaTime()+4.0),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return sgStatus(bar,[NSString stringWithFormat:@"已保留原底栏：%@",reason]);
 }
-// Match the system platter, not its expanding selection lens.
 static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
-    if (!glass || glass.superview!=bar) return NO;
-    for (UIView *child in proxy.subviews) {
-        if (![NSStringFromClass(child.class) isEqualToString:@"UIKit._UITabBarItemPlatterView"]) continue;
-        if (!sgVisibleIn(child,proxy)) continue;
-        CGRect r=[child convertRect:child.bounds toView:bar];
-        if (CGRectGetWidth(r)<MIN(bar.bounds.size.width*0.65,proxy.items.count*44.0) || CGRectGetWidth(r)>bar.bounds.size.width ||
-            CGRectGetHeight(r)<40 || CGRectGetHeight(r)>80 || !CGRectContainsRect(CGRectInset(bar.bounds,-1,-1),r)) continue;
-        if (!CGRectEqualToRect(glass.frame,r)) glass.frame=r;
-        glass.layer.cornerRadius=CGRectGetHeight(r)*0.5;
-        return YES;
-    }
-    return NO;
+    return SGTabBarFeatureAlignGlassToProxyPlatter(bar,proxy,glass);
 }
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) return sgStatus(bar,@"原生底栏代理未需要");
