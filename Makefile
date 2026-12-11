@@ -3,7 +3,7 @@ ARCHS = arm64
 THEOS_PACKAGE_SCHEME = rootless
 include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = SodaGlass
-SodaGlass_FILES = Tweak.m SGTheme.m Sources/Core/SGCore.m
+SodaGlass_FILES = Tweak.m SGTheme.m Sources/Core/SGCore.m Sources/Diagnostics/SGDiagnostics.m
 SodaGlass_CFLAGS = -fobjc-arc
 SodaGlass_FRAMEWORKS = UIKit Foundation MediaPlayer QuartzCore
 include $(THEOS_MAKE_PATH)/tweak.mk
