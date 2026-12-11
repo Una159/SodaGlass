@@ -12,6 +12,7 @@
 #import "Sources/Native/TabBar/SGNativeTabBar.h"
 #import "Sources/Native/Playback/SGNativePlayback.h"
 #import "Sources/Diagnostics/Playback/SGPlaybackDiscovery.h"
+#import "Sources/Diagnostics/Playback/SGPlaybackScene.h"
 #import "Sources/Features/Playback/SGPlaybackState.h"
 #import "Sources/Features/Playback/SGPlaybackPresentation.h"
 #import "Sources/Features/Playback/SGPlaybackTransition.h"
@@ -771,6 +772,7 @@ static void sgRefresh(UIView *v) {
     [report appendFormat:@"%@\n",SGPlaybackPresentationReport()];
     [report appendFormat:@"%@\n",SGPlaybackTransitionReport()];
     [report appendString:SGPlaybackDiscoveryReport()];
+    [report appendString:SGPlaybackSceneReport()];
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
@@ -844,6 +846,7 @@ __attribute__((constructor)) static void sgInit(void) {
                 }
                 if (active && sgEnabled()) {
                     SGPlaybackDiscoveryObserveTree(active);
+                    SGPlaybackSceneCapture(active);
                     SGPlaybackStateRefresh();
                     SGPlaybackTransitionRefresh();
                     SGPlaybackPresentationRefresh();
