@@ -566,14 +566,17 @@ static void sgApplyESTabBar(UIView *bar) {
         sgRestoreBackdrops(bar);
         }
         if (glass) glass.hidden = !floatingGlass;
-        // Only the group observed in the device report, never the full-screen wrapper.
-        UIView *group = bar.superview;
-        for (NSUInteger i=0; group && i<3; i++,group=group.superview) {
-            if (![NSStringFromClass(group.class) isEqualToString:@"_UIBottomTabBarGroupView"]) continue;
-            if (fabs(group.bounds.size.width-bar.bounds.size.width) <= 4 &&
-                fabs(group.bounds.size.height-bar.bounds.size.height) <= 4)
-                sgSuppressBackdrops(bar, group, glass);
-            break;
+        // Suppress the verified group backdrop only while a material mode owns it.
+        // With both modes disabled, preserve the host's restored background.
+        if (transparentTab || floatingGlass) {
+            UIView *group = bar.superview;
+            for (NSUInteger i=0; group && i<3; i++,group=group.superview) {
+                if (![NSStringFromClass(group.class) isEqualToString:@"_UIBottomTabBarGroupView"]) continue;
+                if (fabs(group.bounds.size.width-bar.bounds.size.width) <= 4 &&
+                    fabs(group.bounds.size.height-bar.bounds.size.height) <= 4)
+                    sgSuppressBackdrops(bar, group, glass);
+                break;
+            }
         }
         if (glass) glass.hidden = !floatingGlass;
         if (glass && floatingGlass && !exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
