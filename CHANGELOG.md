@@ -12,9 +12,9 @@
 - 保留原有配置键、双指长按设置入口、ESTabBar 原始事件链及现有 Liquid Glass 行为。
 - 修复诊断设置页前置声明问题，并清理迁移后遗留的旧诊断包装声明/实现。
 - Diagnostics 第一阶段重构已通过 GitHub Actions Build #83；二进制索引迁移已通过 Build #86。
+- 运行时组件扫描、节点/路径/控件状态与诊断快照已完成模块迁移，并通过 GitHub Actions Build #91。
 
 ### 进行中
-- 验证运行时诊断扫描完整迁移后的主分支构建。
 - 清理已移除点选诊断后残留的 Picker / Reports 死代码。
 - 将 `SGSettingsController` 从 `Tweak.m` 迁入独立 Settings 模块。
 - 修正“页面组件适配”为真正的全局模块开关，同时保留各页面独立开关。
