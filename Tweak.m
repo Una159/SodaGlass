@@ -30,7 +30,7 @@ static void sgRefresh(UIView *v);
 static char sgUserHiddenBar;
 static char sgOriginal, sgGlass, sgPendingLayout, sgTabMaterial;
 static IMP originalLayout;
-static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey;
+static char sgBackdropColors, sgBackdropHidden, sgApplying;
 static NSHashTable<UITabBar *> *sgProxies;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
 static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
@@ -188,10 +188,10 @@ static NSString *sgInteractionReport(void) {
 static void sgRestoreProxy(UIView *bar) {
     sgRemoveMini(bar);
     SGTabBarFeatureSetProxyActive((UITabBar *)bar,NO);
-    SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
+    SGNativeProxyBar *proxy=SGTabBarFeatureProxyBar((UITabBar *)bar);
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
     SGTabBarFeatureUnmountProxyBar(proxy,(UITabBar *)bar,glass);
-    objc_setAssociatedObject(bar,&sgProxyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGTabBarFeatureSetProxyBar((UITabBar *)bar,nil);
 }
 static BOOL sgSameObjects(NSArray *a, NSArray *b) {
     if (a.count != b.count) return NO;
@@ -233,7 +233,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     for (UIControl *control in controls)
         if (control.hidden && !SGTabBarFeatureViewWasHiddenByProxy(bar,control))
             return sgStatus(bar,@"宿主存在非 SodaGlass 隐藏项");
-    SGNativeProxyBar *proxy = objc_getAssociatedObject(bar,&sgProxyKey);
+    SGNativeProxyBar *proxy = SGTabBarFeatureProxyBar((UITabBar *)bar);
     BOOL needsValidation = !SGTabBarFeatureProxyIsActive(bar);
     if (!proxy) {
         needsValidation=YES;
@@ -242,7 +242,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         proxy.delegate = proxy;
         if (!sgProxies) sgProxies=[NSHashTable weakObjectsHashTable];
         [sgProxies addObject:proxy];
-        objc_setAssociatedObject(bar,&sgProxyKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGTabBarFeatureSetProxyBar(bar,proxy);
         SGTabBarFeatureMountProxyBar(proxy,bar);
     }
     NSArray *visibleIndices=sgVisibleTabIndices();
@@ -350,7 +350,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
 }
 - (void)openMusic {
     UITabBar *bar=self.hostBar;
-    SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
+    SGNativeProxyBar *proxy=bar ? SGTabBarFeatureProxyBar((UITabBar *)bar) : nil;
     SGNativeTabBarSnapshot *snapshot=bar ? SGNativeTabBarSnapshotForBar(bar) : nil;
     NSArray<UIControl *> *controls=snapshot ? SGTabBarFeatureControls(snapshot,bar) : nil;
     if (!snapshot || SGTabBarFeatureSelectedIndex(snapshot,bar)==2 || !controls ||
@@ -412,7 +412,7 @@ static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
     CGFloat lift=sgParam(@"SodaGlass.lift",4,0,12);
     CGFloat radius=sgParam(@"SodaGlass.radius",24,10,36);
     CGFloat alpha=sgParam(@"SodaGlass.alpha",1,0.4,1);
-    SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
+    SGNativeProxyBar *proxy=SGTabBarFeatureProxyBar((UITabBar *)bar);
     BOOL aligned=[bar isKindOfClass:UITabBar.class] &&
                  SGTabBarFeatureProxyIsActive((UITabBar *)bar) &&
                  proxy && sgAlignProxyGlass((UITabBar *)bar,proxy);
@@ -485,7 +485,7 @@ static void sgApplyUIKit(UITabBar *bar, BOOL custom) {
 BOOL SGThemeTabProbe(UIView *v, BOOL *applied, BOOL *material, BOOL *glass, BOOL *blur) {
     if (!sgIsESTabBar(v) && ![objc_getAssociatedObject(v,&lunaTarget) boolValue]) return NO;
     UIVisualEffectView *g=objc_getAssociatedObject(v,&sgGlass);
-    UIView *proxy=objc_getAssociatedObject(v,&sgProxyKey);
+    UIView *proxy=SGTabBarFeatureProxyBar((UITabBar *)v);
     BOOL proxyActive=SGTabBarFeatureProxyIsActive((UITabBar *)v) && proxy.superview && sgVisibleIn(proxy,v.window);
     *applied=(g.superview==v && !g.hidden && g.alpha>0.05) || proxyActive;
     *material=(*applied && g.effect && sgVisibleIn(g,v.window));
@@ -567,7 +567,7 @@ static void sgApplyESTabBar(UIView *bar) {
             sgGeometry(bar,glass);
         }
         if (!native || !needsProxy || !sgApplyNativeProxy((UITabBar *)bar)) {
-            if (objc_getAssociatedObject(bar,&sgProxyKey)) sgRestoreProxy(bar);
+            if (SGTabBarFeatureProxyBar((UITabBar *)bar)) sgRestoreProxy(bar);
             if (glass && floatingGlass) SGTabBarFeatureUpdateSelectionLens((UITabBar *)bar, glass, YES);
             sgStatus(bar, floatingGlass && !needsProxy ? @"悬浮整块液态玻璃 + 原始按钮 + 选中 Lens" : (exact ? @"原底栏液态玻璃：保留全部交互" : @"原底栏液态玻璃：兼容材质路径"));
         } else {
