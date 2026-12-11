@@ -1,89 +1,94 @@
 # SodaGlass
 
-SodaGlass 是面向汽水音乐 iOS 客户端的界面增强插件，重点调整底部导航、搜索、导航栏及部分原生控件的材质表现，并尽量保留宿主应用原有的布局、控件和交互链路。
+> Native Liquid Glass enhancement for Soda Music on iOS.
 
-当前适配目标为 **汽水音乐 22.0.0**。项目主要针对 iOS 26 及以上系统维护。
+SodaGlass is an Objective-C / Theos tweak for **汽水音乐 22.0.0**. It integrates with confirmed host UI components and applies a reversible Liquid Glass presentation while retaining the application's original controls and event delivery.
 
-## 功能
+![Platform](https://img.shields.io/badge/platform-iOS%2026%2B-lightgrey)
+![Target](https://img.shields.io/badge/Soda%20Music-22.0.0-lightgrey)
+![Architecture](https://img.shields.io/badge/arch-arm64-lightgrey)
+![Theos](https://img.shields.io/badge/build-Theos-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-- 悬浮式底部导航栏
-- Liquid Glass / 系统材质适配
-- 原始 ESTabBar 控件与点击事件保留
-- 选中项动态 Lens 效果
-- 底栏透明化与标签隐藏
-- 搜索、导航、设置等已识别组件的独立适配
-- 材质、圆角和透明度调节
-- 双指长按打开 SodaGlass 设置中心
-- 组件诊断与兼容性日志
-- 所有主要外观功能均可关闭并恢复宿主状态
+## Overview
 
-页面组件适配采用独立模块开关，同时提供全局控制。未确认的组件不会仅凭尺寸或位置强制套用效果。
+The project focuses on native-feeling UI integration rather than replacing application behavior. Confirmed UIKit components are adapted in place; original controls, target/action chains and host navigation remain authoritative.
 
-## 兼容性
+Current work covers the floating tab bar, selected-item glass lens, navigation/search surfaces, selected compact controls, settings, component visibility and runtime compatibility diagnostics.
 
-| 项目 | 当前目标 |
+## Compatibility
+
+| Component | Target |
 | --- | --- |
-| 汽水音乐 | 22.0.0 |
+| Application | 汽水音乐 22.0.0 |
 | iOS | 26+ |
-| 架构 | arm64 |
-| 打包 | rootless DEB / dylib |
+| Architecture | arm64 |
+| Package scheme | rootless |
+| Toolchain | Theos / clang |
 
-SodaGlass 依赖目标版本的实际视图结构。汽水音乐更新后，类名、层级或布局发生变化时可能需要重新适配。
+Compatibility is version-specific. Changes to host classes, selectors or view hierarchy in later application releases may require a new adapter.
 
-## 实现原则
+## Features
 
-SodaGlass 优先使用目标应用已有的 UIKit 控件和事件链，而不是重新实现业务交互。
+- Native-style floating Liquid Glass tab bar
+- Original `ESTabBar` / `ESTabBarItemContainer` interaction preservation
+- Dynamic selected-item lens
+- Tab transparency and per-item visibility controls
+- Component-level navigation, search and compact-control adaptation
+- Independent module switches with a global component switch
+- Material, corner-radius and opacity configuration
+- Two-finger long press settings entry
+- Runtime component and compatibility diagnostics
+- Reversible presentation changes with host-state fallback
 
-已确认的目标组件来自汽水音乐 22.0.0 解密二进制及运行时组件诊断。几何信息只用于辅助定位已确认组件，不作为单独 Hook 依据。
+## Design constraints
 
-底部导航适配保留原始 `ESTabBar` / `ESTabBarItemContainer` 及其 target/action。插件主要负责材质、布局和可见性调整，异常情况下应优先恢复宿主控件。
+SodaGlass does not treat arbitrary rounded views as glass targets. Host integrations are accepted only when the component can be identified from the target binary or runtime diagnostics. Geometry is used as supporting context, not as the hook contract.
 
-## 设置中心
+The tweak avoids replacing business logic. Where possible, visual layers are attached around the existing host control and removed cleanly when the feature is disabled or a structural check fails.
 
-在汽水音乐任意正常界面使用 **双指长按约 0.8 秒** 可打开 SodaGlass。
+## Architecture
 
-设置中心包含：
+```text
+Sources/
+├── Core/          Shared preferences, constants and interfaces
+├── App/           Application lifecycle and settings entry
+├── Native/        Host-component adapters
+├── Features/      User-facing feature modules
+├── Settings/      Configuration UI
+└── Diagnostics/   Runtime inspection and compatibility reporting
+```
 
-- 快捷控制
-- 页面组件
-- 材质与动画
-- 底栏
-- 隐藏与精简
-- 高级工具
-- 组件诊断
+Detailed module boundaries and integration rules are documented in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-诊断功能只用于记录组件类名、层级、布局、控件事件和 SodaGlass 适配状态，不处理账户、会员或用户内容。
+## Build
 
-## 构建
+Requirements:
 
-项目使用 Theos 构建。
+- macOS
+- Theos
+- iOS SDK supported by the selected Theos toolchain
+
+Build a rootless package:
 
 ```sh
 make package FINALPACKAGE=1
 ```
 
-主分支的 GitHub Actions 同时生成可用于注入的 dylib 和 rootless DEB。构建产物通过编译仅代表源码能够完成构建，实际界面兼容性仍以对应版本的 iPhone 真机测试为准。
+The main-branch GitHub Actions workflow builds the project and publishes the generated package artifacts. A successful build verifies compilation and packaging; target-device behavior is validated separately against the supported application version.
 
-## 项目结构
+## Runtime access
 
-```text
-Sources/
-├── Core/          基础配置与公共接口
-├── Settings/      SodaGlass 设置中心
-├── Diagnostics/   组件识别与诊断
-├── App/           应用级入口与组合
-├── Native/        宿主原生组件适配
-└── Features/      独立功能模块
-```
+After injection, long-press with **two fingers for approximately 0.8 seconds** from a normal application screen to open the SodaGlass settings interface.
 
-模块拆分仍在进行中。旧实现会在对应功能完成迁移和验证后逐步从 `Tweak.m` 中移除。
+Diagnostics report component identity, hierarchy, layout, control events and SodaGlass application state. They do not require account, subscription or user-content data.
 
-## 说明
+## Scope
 
-SodaGlass 是独立的界面增强项目，不隶属于汽水音乐或其开发团队。
+SodaGlass is an independent UI enhancement project and is not affiliated with the Soda Music development team.
 
-项目不用于修改账户权益、会员状态、广告服务、网络请求或音频授权逻辑。
+The project does not implement account-entitlement modification, subscription unlocking, advertising-service modification, network interception or audio-authorization bypasses.
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
