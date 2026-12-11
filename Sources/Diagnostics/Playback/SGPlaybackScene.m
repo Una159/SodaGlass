@@ -1,0 +1,68 @@
+#import "SGPlaybackScene.h"
+#import "SGPlaybackDiscovery.h"
+
+static NSMutableDictionary<NSString *,NSMutableDictionary<NSString *,NSNumber *> *> *SGSceneClasses;
+static NSMutableDictionary<NSString *,NSNumber *> *SGSceneVisits;
+
+static UIViewController *SGTopController(UIViewController *vc) {
+    while (vc) {
+        if (vc.presentedViewController) { vc=vc.presentedViewController; continue; }
+        if ([vc isKindOfClass:UINavigationController.class]) { vc=((UINavigationController *)vc).visibleViewController; continue; }
+        if ([vc isKindOfClass:UITabBarController.class]) { vc=((UITabBarController *)vc).selectedViewController; continue; }
+        break;
+    }
+    return vc;
+}
+
+static NSString *SGSceneKey(UIWindow *window) {
+    UIViewController *top=SGTopController(window.rootViewController);
+    return top ? NSStringFromClass(top.class) : @"<no-controller>";
+}
+
+void SGPlaybackSceneCapture(UIWindow *window) {
+    if (!window) return;
+    if (!SGSceneClasses) { SGSceneClasses=[NSMutableDictionary dictionary]; SGSceneVisits=[NSMutableDictionary dictionary]; }
+    NSString *scene=SGSceneKey(window);
+    SGSceneVisits[scene]=@([SGSceneVisits[scene] unsignedIntegerValue]+1);
+    NSMutableDictionary *counts=SGSceneClasses[scene];
+    if (!counts) { counts=[NSMutableDictionary dictionary]; SGSceneClasses[scene]=counts; }
+    for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
+        if (c.lastSeenPass!=c.observationPasses || !c.lastPassVisible) continue;
+        counts[c.className]=@([counts[c.className] unsignedIntegerValue]+1);
+    }
+}
+
+NSString *SGPlaybackSceneReport(void) {
+    if (!SGSceneClasses.count) return @"===== PLAYBACK SCENES =====\n暂无场景快照\n";
+    NSMutableArray *rows=[NSMutableArray array];
+    NSArray *scenes=[SGSceneClasses.allKeys sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *scene in scenes) {
+        NSDictionary *classes=SGSceneClasses[scene];
+        NSArray *sorted=[classes keysSortedByValueUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
+            return [b compare:a];
+        }];
+        NSMutableArray *top=[NSMutableArray array];
+        for (NSString *name in sorted) {
+            [top addObject:[NSString stringWithFormat:@"%@=%@",name,classes[name]]];
+            if (top.count>=8) break;
+        }
+        [rows addObject:[NSString stringWithFormat:@"%@ visits=%@ visiblePlayback={%@}",
+            scene,SGSceneVisits[scene],[top componentsJoinedByString:@", "]]];
+    }
+    // A class concentrated in one controller scene is stronger full-player evidence;
+    // a class shared across several tab/root scenes is stronger compact-player evidence.
+    NSMutableDictionary<NSString *,NSNumber *> *spread=[NSMutableDictionary dictionary];
+    for (NSString *scene in scenes)
+        for (NSString *name in SGSceneClasses[scene])
+            spread[name]=@([spread[name] unsignedIntegerValue]+1);
+    NSMutableArray *shared=[NSMutableArray array], *exclusive=[NSMutableArray array];
+    for (NSString *name in spread) {
+        NSUInteger n=[spread[name] unsignedIntegerValue];
+        if (n>=2) [shared addObject:[NSString stringWithFormat:@"%@:%lu scenes",name,(unsigned long)n]];
+        else [exclusive addObject:name];
+    }
+    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n",
+        [rows componentsJoinedByString:@"\n"],
+        shared.count?[shared componentsJoinedByString:@", "]:@"暂无",
+        exclusive.count?[exclusive componentsJoinedByString:@", "]:@"暂无"];
+}
