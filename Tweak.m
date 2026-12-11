@@ -95,35 +95,24 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
         }
     }
 }
-// These four object fields and contentView are verified in SchubertAppStore 22.0.0.
-static UIView *sgESTabField(UIView *bar, const char *name, Class expected) {
-    return SGNativeTabBarObjectField(bar, name, expected, @"22.0.0");
-}
-static UIView *sgDirectRoot(UIView *view, UIView *bar) {
-    if (!view || ![view isDescendantOfView:bar]) return nil;
-    while (view.superview && view.superview != bar) view = view.superview;
-    return view.superview == bar ? view : nil;
-}
-static void sgHideESTabBackdrop(UIView *bar, UIView *view, UIView *content) {
-    if (!view || view == content || [content isDescendantOfView:view] ||
-        [view isKindOfClass:UIControl.class] || view.hidden) return;
-    [sgViewMap(bar, &sgBackdropHidden) setObject:@NO forKey:view];
-    view.hidden = YES;
-}
 static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
-    UIView *bg = sgESTabField(bar, "backgroundView", UIView.class);
-    UIView *content = sgESTabField(bar, "contentView", UIView.class);
-    UIView *contentRoot = sgDirectRoot(content, bar);
-    UIView *bgRoot = sgDirectRoot(bg, bar);
-    if (!bg || !content || !contentRoot || !bgRoot || bg == content) return NO;
+    NSDictionary<NSString *,UIView *> *confirmed=SGNativeTabBarConfirmedViews(bar, @"22.0.0");
+    UIView *bg=confirmed[@"backgroundView"];
+    UIView *content=confirmed[@"contentView"];
+    if (!bg || !content) return NO;
+    UIView *contentRoot=content;
+    while (contentRoot.superview && contentRoot.superview != bar) contentRoot=contentRoot.superview;
+    UIView *bgRoot=bg;
+    while (bgRoot.superview && bgRoot.superview != bar) bgRoot=bgRoot.superview;
+    if (contentRoot.superview != bar || bgRoot.superview != bar) return NO;
     sgClearColor(bar, bar);
     // Never hide a view that owns tab controls. Use named decorative fields only.
     sgClearColor(bar, bg);
     sgClearColor(bar, content);
     sgHideESTabBackdrop(bar, bg, content);
-    sgHideESTabBackdrop(bar, sgESTabField(bar,"backgroundImageView", UIImageView.class), content);
-    sgHideESTabBackdrop(bar, sgESTabField(bar,"backgroundEffectView", UIVisualEffectView.class), content);
-    sgHideESTabBackdrop(bar, sgESTabField(bar,"shadowImageView", UIImageView.class), content);
+    sgHideESTabBackdrop(bar, confirmed[@"backgroundImageView"], content);
+    sgHideESTabBackdrop(bar, confirmed[@"backgroundEffectView"], content);
+    sgHideESTabBackdrop(bar, confirmed[@"shadowImageView"], content);
     // UIKit's separate full-width background can also cover the material.
     for (UIView *child in [bar.subviews copy]) {
         NSString *name = NSStringFromClass(child.class);
