@@ -3,7 +3,7 @@ ARCHS = arm64
 THEOS_PACKAGE_SCHEME = rootless
 include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = SodaGlass
-SodaGlass_FILES = Tweak.m SGTheme.m Sources/Core/SGCore.m Sources/Adapters/Soda22/SGSoda22Adapter.m Sources/Diagnostics/SGDiagnostics.m Sources/Settings/SGSettingsController.m Sources/App/SGAppEntry.m Sources/Native/TabBar/SGNativeTabBar.m Sources/Native/Playback/SGNativePlayback.m Sources/Diagnostics/Playback/SGPlaybackDiscovery.m Sources/Diagnostics/Playback/SGPlaybackScene.m Sources/Diagnostics/Playback/SGPlaybackConfidence.m Sources/Diagnostics/Playback/SGPlaybackPromotion.m Sources/Features/Playback/SGPlaybackState.m Sources/Features/Playback/SGPlaybackPresentation.m Sources/Features/Playback/SGPlaybackGlassRenderer.m Sources/Features/Playback/SGPlaybackTransition.m Sources/Features/TabBar/SGTabBarFeature.m
+SodaGlass_FILES = Tweak.m SGTheme.m Sources/Core/SGCore.m Sources/Adapters/Soda22/SGSoda22Adapter.m Sources/Diagnostics/SGDiagnostics.m Sources/Settings/SGSettingsController.m Sources/App/SGAppEntry.m Sources/Native/TabBar/SGNativeTabBar.m Sources/Native/Playback/SGNativePlayback.m Sources/Diagnostics/Playback/SGPlaybackDiscovery.m Sources/Diagnostics/Playback/SGPlaybackScene.m Sources/Diagnostics/Playback/SGPlaybackConfidence.m Sources/Diagnostics/Playback/SGPlaybackPromotion.m Sources/Features/Playback/SGPlaybackState.m Sources/Features/Playback/SGPlaybackPresentation.m Sources/Features/Playback/SGPlaybackGlassRenderer.m Sources/Features/Playback/SGPlaybackContentAdapter.m Sources/Features/Playback/SGPlaybackTransition.m Sources/Features/TabBar/SGTabBarFeature.m
 SodaGlass_CFLAGS = -fobjc-arc
 SodaGlass_FRAMEWORKS = UIKit Foundation MediaPlayer QuartzCore
 include $(THEOS_MAKE_PATH)/tweak.mk
