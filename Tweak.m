@@ -1003,7 +1003,6 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
         }
     }
 }
-static void sgCopyUnifiedDiagnosis(UIWindow *w);
 
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
