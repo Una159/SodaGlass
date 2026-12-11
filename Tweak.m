@@ -8,6 +8,7 @@
 #import "Sources/Core/SGCore.h"
 #import "Sources/Diagnostics/SGDiagnostics.h"
 #import "Sources/Settings/SGSettingsController.h"
+#import "Sources/App/SGAppEntry.h"
 
 #define SG_VERSION SGPluginVersion
 static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
@@ -868,7 +869,6 @@ static void sgInstallESTab(void) {
     estLayout = imp;
     class_replaceMethod(cls, @selector(layoutSubviews), (IMP)sgESTabLayout, method_getTypeEncoding(m));
 }
-static char sgGesture;
 static void sgRefresh(UIView *v) {
     if (objc_getAssociatedObject(v,&lunaTarget)) { sgCustom(v); if (objc_getAssociatedObject(v,&sgGlass)) sgClearColor(v,v); }
     if (sgIsESTabBar(v)) { objc_setAssociatedObject(v,&sgProxyRetry,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); sgScheduleESTab(v); }
@@ -926,22 +926,8 @@ static UIViewController *sgPresenter(UIWindow *w) {
     }
     [self copyReport:report];
 }
-- (void)menu:(UILongPressGestureRecognizer *)g {
-    if(g.state!=UIGestureRecognizerStateBegan) return;
-    UIWindow *w=(UIWindow *)g.view; self.window=w;
-    UIViewController *presenter=sgPresenter(w); if(!presenter || [presenter isKindOfClass:UIAlertController.class]) return;
-    UIViewController *settings=SGSettingsViewController(w);
-    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:settings];
-    [presenter presentViewController:nav animated:YES completion:nil];
-}
 @end
 static SGDebug *debugger;
-static void sgAttach(UIWindow *w) {
-    if (!w || objc_getAssociatedObject(w,&sgGesture)) return;
-    UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc] initWithTarget:debugger action:@selector(menu:)];
-    g.numberOfTouchesRequired=2; g.minimumPressDuration=0.8; g.cancelsTouchesInView=NO;
-    [w addGestureRecognizer:g]; objc_setAssociatedObject(w,&sgGesture,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
 __attribute__((constructor)) static void sgInit(void) {
     if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.soda.music"]) return;
     Method windowEvent=class_getInstanceMethod(UIWindow.class,@selector(sendEvent:));
@@ -991,8 +977,7 @@ __attribute__((constructor)) static void sgInit(void) {
             }
             // No periodic media metadata accesses in the stability build.
         }];
-        [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ if([n.object isKindOfClass:UIWindow.class]) { sgInstallESTab(); sgAttach(n.object); } }];
-        for(UIScene *scene in UIApplication.sharedApplication.connectedScenes) if([scene isKindOfClass:UIWindowScene.class]) for(UIWindow *w in ((UIWindowScene *)scene).windows) sgAttach(w);
+        SGAppInstallSettingsEntry();
     });
 }
 
