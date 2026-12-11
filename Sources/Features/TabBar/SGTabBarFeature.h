@@ -76,4 +76,11 @@ FOUNDATION_EXPORT BOOL SGTabBarFeatureViewWasHiddenByProxy(UIView *hostView, UIV
 FOUNDATION_EXPORT void SGTabBarFeatureHideViewForProxy(UIView *hostView, UIView *view);
 FOUNDATION_EXPORT void SGTabBarFeatureRestoreProxyHiddenViews(UIView *hostView);
 
+FOUNDATION_EXPORT void SGTabBarFeatureMountProxyBar(UITabBar *proxyBar, UITabBar *hostBar);
+FOUNDATION_EXPORT void SGTabBarFeatureUnmountProxyBar(UITabBar *proxyBar,
+                                                       UITabBar *hostBar,
+                                                       UIVisualEffectView * _Nullable glass);
+FOUNDATION_EXPORT void SGTabBarFeatureSetSharedGlassVisible(UIVisualEffectView * _Nullable glass,
+                                                            BOOL visible);
+
 NS_ASSUME_NONNULL_END
