@@ -76,8 +76,11 @@ void SGTabBarFeatureUpdateSelectionLens(UITabBar *hostBar, UIVisualEffectView *g
     }
 
     SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(hostBar);
-    NSArray<UIControl *> *controls=SGTabBarFeatureControls(snapshot,hostBar);
-    NSUInteger index=SGTabBarFeatureSelectedIndex(snapshot,hostBar);
+    // Validate the snapshot once per presentation pass. Both helper calls
+    // previously rescanned the same hierarchy before reading its fields.
+    BOOL current=SGTabBarFeatureSnapshotIsCurrent(snapshot,hostBar);
+    NSArray<UIControl *> *controls=current ? snapshot.controls : nil;
+    NSUInteger index=current ? SGNativeTabBarSelectedIndex(hostBar) : NSNotFound;
     if (controls.count != 5 || index >= controls.count) {
         [lens removeFromSuperview];
         return;
