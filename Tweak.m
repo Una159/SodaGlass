@@ -6,6 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 #import "Sources/Core/SGCore.h"
+#import "Sources/Diagnostics/SGDiagnostics.h"
 
 #define SG_VERSION SGPluginVersion
 static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
@@ -1163,13 +1164,8 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     [tableView deselectRowAtIndexPath:path animated:YES];
     if(path.section==5 && path.row==0){
         UIWindow *w=self.hostWindow; if(!w) return;
-        UITextView *text=[UITextView new]; text.editable=NO; text.selectable=YES; text.alwaysBounceVertical=YES;
-        text.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular]; text.text=sgDiagSnapshot(w);
-        UIViewController *vc=[UIViewController new]; vc.title=@"组件诊断日志"; vc.view.backgroundColor=UIColor.systemBackgroundColor;
-        text.translatesAutoresizingMaskIntoConstraints=NO; [vc.view addSubview:text];
-        [NSLayoutConstraint activateConstraints:@[[text.leadingAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.leadingAnchor constant:12],[text.trailingAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.trailingAnchor constant:-12],[text.topAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.topAnchor constant:8],[text.bottomAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.bottomAnchor constant:-8]]];
-        [self.navigationController pushViewController:vc animated:YES];
-    } else if(path.section==5 && path.row==1){ sgCopyUnifiedDiagnosis(self.hostWindow); }
+        [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
+    } else if(path.section==5 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
     else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
 }
 @end
@@ -1439,6 +1435,7 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
+        SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return sgDiagSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
         SGThemeInstall(); SGThemeRefresh();
         [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
             for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
