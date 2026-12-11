@@ -174,6 +174,12 @@ BOOL SGTabBarFeaturePlaceGlassBelowAnchor(UIView *hostView,
 static char SGTabBarConfirmedBackdropHiddenKey;
 static char SGTabBarConfirmedBackdropColorsKey;
 
+// A saved background may be detached or reparented when the host rebuilds its UI.
+// Never mutate a view after it leaves the host hierarchy.
+static BOOL SGTabBarFeatureOwnsBackdropView(UIView *hostView, UIView *view) {
+    return hostView && view && (view == hostView || [view isDescendantOfView:hostView]);
+}
+
 void SGTabBarFeatureSuppressConfirmedBackdrops(UIView *hostView,
                                                UIView *contentView,
                                                UIVisualEffectView *glass,
@@ -185,7 +191,8 @@ void SGTabBarFeatureSuppressConfirmedBackdrops(UIView *hostView,
         objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey,saved,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     for (UIView *view in backdrops) {
-        if (!view || view == glass || view == contentView ||
+        if (!SGTabBarFeatureOwnsBackdropView(hostView,view) ||
+            view == glass || view == contentView ||
             [contentView isDescendantOfView:view] ||
             [view isKindOfClass:UIControl.class] || view.hidden) continue;
         [saved setObject:@(view.hidden) forKey:view];
@@ -197,14 +204,16 @@ void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView) {
     NSMapTable<UIView *,NSNumber *> *saved=objc_getAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey);
     for (UIView *view in saved.keyEnumerator) {
         NSNumber *hidden=[saved objectForKey:view];
-        if (hidden && view.hidden) view.hidden=hidden.boolValue;
+        if (hidden && SGTabBarFeatureOwnsBackdropView(hostView,view) && view.hidden)
+            view.hidden=hidden.boolValue;
     }
     objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     NSMapTable<UIView *,UIColor *> *colors=objc_getAssociatedObject(hostView,&SGTabBarConfirmedBackdropColorsKey);
     for (UIView *view in colors.keyEnumerator) {
         UIColor *color=[colors objectForKey:view];
-        if (color && [view.backgroundColor isEqual:UIColor.clearColor]) view.backgroundColor=color;
+        if (color && SGTabBarFeatureOwnsBackdropView(hostView,view) &&
+            [view.backgroundColor isEqual:UIColor.clearColor]) view.backgroundColor=color;
     }
     objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropColorsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
