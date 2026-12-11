@@ -207,8 +207,7 @@ static BOOL sgVisibleIn(UIView *v, UIView *root) {
     return NO;
 }
 static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
-    SGTabBarFeatureScheduleProxyRetry(bar,4.0);
-    return sgStatus(bar,[NSString stringWithFormat:@"已保留原底栏：%@",reason]);
+    return sgStatus(bar,SGTabBarFeatureRecordProxyFailure(bar,reason,4.0));
 }
 static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
