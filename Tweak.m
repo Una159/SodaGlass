@@ -454,6 +454,9 @@ static void sgRestoreUIKitMaterial(UITabBar *bar) {
 }
 static void sgRestore(UITabBar *bar) {
     if (!bar) return;
+    // Clean up any per-item decoration before dismantling shared material.
+    // This also runs when the global switch disables the feature early.
+    SGTabBarFeatureDecorateItemControls(bar, NO, nil);
     sgRestoreProxy(bar);
     sgRestoreUIKitMaterial(bar);
 }
