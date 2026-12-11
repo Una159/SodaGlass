@@ -6,6 +6,7 @@
 
 static NSMutableDictionary<NSString *,SGPlaybackCandidate *> *SGCandidates;
 static dispatch_once_t SGDiscoveryOnce;
+static NSUInteger SGObservationPass;
 
 static void SGEnsureDiscovery(void) {
     dispatch_once(&SGDiscoveryOnce, ^{ SGCandidates=[NSMutableDictionary dictionary]; });
@@ -74,8 +75,17 @@ static void SGRecordView(UIView *view) {
             SGCandidates[name]=c;
         }
         c.samples++;
+        if (role==SGPlaybackHostRoleCompact) c.compactVotes++;
+        else if (role==SGPlaybackHostRoleFull) c.fullVotes++;
+        BOOL visible=SGViewVisible(view);
+        if (c.lastSeenPass!=SGObservationPass) {
+            c.presentPasses++;
+            if (c.lastSeenPass && c.lastPassVisible!=visible) c.visibilityTransitions++;
+            c.lastPassVisible=visible;
+            c.lastSeenPass=SGObservationPass;
+        }
         if (view.window) c.windowSamples++;
-        if (SGViewVisible(view)) c.visibleSamples++;
+        if (visible) c.visibleSamples++;
         c.minHeight=MIN(c.minHeight,h); c.maxHeight=MAX(c.maxHeight,h);
         c.interactive |= view.userInteractionEnabled;
         c.parentClassName=view.superview?NSStringFromClass(view.superview.class):@"-";
@@ -94,7 +104,12 @@ static void SGWalk(UIView *view, NSUInteger depth) {
 }
 
 void SGPlaybackDiscoveryObserveTree(UIView *root) {
-    if (!root) return; SGEnsureDiscovery(); SGWalk(root,0);
+    if (!root) return; SGEnsureDiscovery();
+    @synchronized (SGCandidates) {
+        SGObservationPass++;
+        for (SGPlaybackCandidate *c in SGCandidates.allValues) c.observationPasses=SGObservationPass;
+    }
+    SGWalk(root,0);
 }
 
 NSArray<SGPlaybackCandidate *> *SGPlaybackDiscoveryCandidates(void) {
@@ -111,18 +126,30 @@ NSArray<SGPlaybackCandidate *> *SGPlaybackDiscoveryCandidates(void) {
 NSString *SGPlaybackDiscoveryReport(void) {
     NSMutableArray *rows=[NSMutableArray array];
     NSMutableArray *promotable=[NSMutableArray array];
+    NSMutableArray *miniRank=[NSMutableArray array];
+    NSMutableArray *fullRank=[NSMutableArray array];
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
         [rows addObject:[NSString stringWithFormat:@"%@ role=%@ confidence=%lu samples=%lu visible=%lu window=%lu h=%.0f..%.0f frame=%@ interactive=%@ parent=%@ children={%@} path={%@}",
             c.className,SGNativePlaybackRoleName(c.suggestedRole),(unsigned long)c.confidence,
             (unsigned long)c.samples,(unsigned long)c.visibleSamples,(unsigned long)c.windowSamples,
             c.minHeight,c.maxHeight,NSStringFromCGRect(c.lastWindowFrame),c.interactive?@"yes":@"no",
             c.parentClassName?:@"-",c.childClassSummary?:@"-",c.hierarchyPath?:@"-"]];
+        CGFloat coverage=c.observationPasses?((CGFloat)c.presentPasses/(CGFloat)c.observationPasses):0;
+        [rows addObject:[NSString stringWithFormat:@"  lifecycle passes=%lu/%lu coverage=%.2f transitions=%lu votes compact=%lu full=%lu",
+            (unsigned long)c.presentPasses,(unsigned long)c.observationPasses,coverage,
+            (unsigned long)c.visibilityTransitions,(unsigned long)c.compactVotes,(unsigned long)c.fullVotes]];
+        NSInteger miniScore=(NSInteger)c.compactVotes*3+(NSInteger)c.visibleSamples+(c.interactive?2:0);
+        NSInteger fullScore=(NSInteger)c.fullVotes*3+(NSInteger)c.visibleSamples+(c.interactive?1:0);
+        if (c.compactVotes>0) [miniRank addObject:[NSString stringWithFormat:@"%@:%ld",c.className,(long)miniScore]];
+        if (c.fullVotes>0) [fullRank addObject:[NSString stringWithFormat:@"%@:%ld",c.className,(long)fullScore]];
         if ((c.suggestedRole==SGPlaybackHostRoleCompact || c.suggestedRole==SGPlaybackHostRoleFull) &&
             c.confidence>=SGPlaybackCandidateConfidenceMedium && c.samples>=2 && c.visibleSamples>=1)
             [promotable addObject:[NSString stringWithFormat:@"%@ -> %@",c.className,SGNativePlaybackRoleName(c.suggestedRole)]];
         if (rows.count>=24) break;
     }
-    return [NSString stringWithFormat:@"===== PLAYBACK DISCOVERY =====\n%@\n回填候选=%@\n说明：回填候选仍需真机页面切换或二进制语义确认；Discovery 永不自动升级为 Hook。\n",
+    return [NSString stringWithFormat:@"===== PLAYBACK DISCOVERY =====\n%@\nMini评分=%@\nFull评分=%@\n回填候选=%@\n说明：评分只用于跨页面差分取证；仍需真机页面切换或二进制语义确认，Discovery 永不自动升级为 Hook。\n",
         rows.count?[rows componentsJoinedByString:@"\n"]:@"暂无候选",
+        miniRank.count?[miniRank componentsJoinedByString:@", "]:@"暂无",
+        fullRank.count?[fullRank componentsJoinedByString:@", "]:@"暂无",
         promotable.count?[promotable componentsJoinedByString:@", "]:@"暂无"];
 }
