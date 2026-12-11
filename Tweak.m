@@ -146,10 +146,6 @@ static UITabBarItem *sgProxyItemForHost(SGNativeProxyBar *proxy,NSUInteger index
     for (UITabBarItem *item in proxy.items) if ((NSUInteger)item.tag==index) return item;
     return nil;
 }
-static NSUInteger sgHostSelection(UITabBar *bar) {
-    if (!bar.selectedItem) return NSNotFound;
-    return [bar.items indexOfObjectIdenticalTo:bar.selectedItem];
-}
 static UIControlEvents sgHostEvent(UIControl *control) {
     UIControlEvents events = control.allControlEvents;
     if (events & UIControlEventTouchUpInside) return UIControlEventTouchUpInside;
@@ -211,20 +207,20 @@ static NSString *sgInteractionReport(void) {
     UIControl *control = self.hostControls[index];
     UIControlEvents event = sgHostEvent(control);
     if (event && control.enabled && [control isDescendantOfView:host]) {
-        BOOL switching=sgHostSelection(host)!=index;
+        BOOL switching=SGNativeTabBarSelectedIndex(host)!=index;
         sgForwarded++;
         if (switching) sgSwitchAttempts++;
         [control sendActionsForControlEvents:event];
         if (switching) {
             __weak UITabBar *weakHost=host;
-            if (sgHostSelection(host)==index) sgSwitchConfirmed++;
+            if (SGNativeTabBarSelectedIndex(host)==index) sgSwitchConfirmed++;
             else dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-                if (weakHost && sgHostSelection(weakHost)==index) sgSwitchConfirmed++; else sgSwitchUnconfirmed++;
+                if (weakHost && SGNativeTabBarSelectedIndex(weakHost)==index) sgSwitchConfirmed++; else sgSwitchUnconfirmed++;
             });
         }
     }
     // The app may reject selection or use the center slot to play/pause.
-    NSUInteger selected = sgHostSelection(host);
+    NSUInteger selected = SGNativeTabBarSelectedIndex(host);
     self.selectedItem = sgProxyItemForHost(self,selected);
     [host setNeedsLayout];
 }
@@ -361,7 +357,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"])
         return sgStatus(bar,@"未验证的宿主版本");
     if (bar.items.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"宿主标签数 %lu/5",(unsigned long)bar.items.count]);
-    if (sgHostSelection(bar) >= 5) return sgStatus(bar,@"宿主没有可确认的选中标签");
+    if (SGNativeTabBarSelectedIndex(bar) >= 5) return sgStatus(bar,@"宿主没有可确认的选中标签");
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
         return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
@@ -432,7 +428,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         if (!((item.badgeValue==source.badgeValue)||[item.badgeValue isEqual:source.badgeValue])) item.badgeValue=source.badgeValue;
         if (item.enabled!=source.enabled) item.enabled=source.enabled;
     }
-    NSUInteger selected=sgHostSelection(bar);
+    NSUInteger selected=SGNativeTabBarSelectedIndex(bar);
     UITabBarItem *selectedProxy=sgProxyItemForHost(proxy,selected);
     if (proxy.selectedItem!=selectedProxy) proxy.selectedItem=selectedProxy;
     // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
@@ -527,7 +523,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
 - (void)openMusic {
     UITabBar *bar=self.hostBar;
     SGNativeProxyBar *proxy=bar ? objc_getAssociatedObject(bar,&sgProxyKey) : nil;
-    if (proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || sgHostSelection(bar)>=5 || sgHostSelection(bar)==2) return;
+    if (proxy.hostControls.count!=5 || proxy.hostItems.count!=5 || bar.items.count!=5 || SGNativeTabBarSelectedIndex(bar)>=5 || SGNativeTabBarSelectedIndex(bar)==2) return;
     UIControl *center=proxy.hostControls[2];
     if (proxy.hostItems[2]!=bar.items[2] || !center.enabled || ![center isDescendantOfView:bar]) return;
     UIControlEvents event=sgHostEvent(center);
@@ -665,7 +661,7 @@ static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
     UIView *lens=objc_getAssociatedObject(glass,&sgHostLens);
     if (![bar isKindOfClass:UITabBar.class]) { [lens removeFromSuperview]; return; }
     NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
-    NSUInteger index=sgHostSelection((UITabBar *)bar);
+    NSUInteger index=SGNativeTabBarSelectedIndex((UITabBar *)bar);
     if (controls.count!=5 || index>=5) { [lens removeFromSuperview]; return; }
     CGRect r=[controls[index] convertRect:controls[index].bounds toView:glass.contentView];
     r=CGRectIntersection(CGRectInset(r,3,3),CGRectInset(glass.contentView.bounds,3,3));
@@ -871,7 +867,7 @@ __attribute__((constructor)) static void sgInit(void) {
         debugger=[SGDebug new];
     SGSettingsConfigureRuntime(^(UIWindow *window){ sgRefresh(window); }, ^NSArray<NSNumber *> *{ return sgVisibleTabIndices(); }, ^NSString *(NSUInteger index){ return sgHideTabKey(index); });
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
-        SGDiagnosticsConfigureRuntime(^BOOL(UIView *view, UIWindow *window) { return sgVisibleIn(view,window); }, ^BOOL(UIView *view) { return sgIsESTabBar(view); }, ^NSUInteger(UIView *view) { return [view isKindOfClass:UITabBar.class] ? sgHostSelection((UITabBar *)view) : NSNotFound; }, ^UIView *(UIView *view) { return objc_getAssociatedObject(view,&sgGlass); });
+        SGDiagnosticsConfigureRuntime(^BOOL(UIView *view, UIWindow *window) { return sgVisibleIn(view,window); }, ^BOOL(UIView *view) { return sgIsESTabBar(view); }, ^NSUInteger(UIView *view) { return [view isKindOfClass:UITabBar.class] ? SGNativeTabBarSelectedIndex((UITabBar *)view) : NSNotFound; }, ^UIView *(UIView *view) { return objc_getAssociatedObject(view,&sgGlass); });
         SGThemeInstall(); SGThemeRefresh();
         [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
             for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
