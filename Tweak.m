@@ -874,12 +874,6 @@ static void sgRefresh(UIView *v) {
     if (sgIsESTabBar(v)) { objc_setAssociatedObject(v,&sgProxyRetry,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); sgScheduleESTab(v); }
     for (UIView *child in [v.subviews copy]) sgRefresh(child);
 }
-static UIViewController *sgPresenter(UIWindow *w) {
-    UIViewController *vc=w.rootViewController;
-    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc=vc.presentedViewController;
-    return vc;
-}
-
 @interface SGDebug : NSObject
 @property(nonatomic,weak) UIWindow *window;
 @property(nonatomic,strong) NSMutableArray<NSString *> *snapshots;
