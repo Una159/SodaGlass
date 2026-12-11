@@ -156,3 +156,17 @@ void SGTabBarFeatureRemoveFloatingGlass(UIVisualEffectView *glass) {
     SGTabBarFeatureUpdateSelectionLens((UITabBar *)glass.superview,glass,NO);
     [glass removeFromSuperview];
 }
+
+BOOL SGTabBarFeaturePlaceGlassBelowAnchor(UIView *hostView,
+                                         UIVisualEffectView *glass,
+                                         UIView *anchor) {
+    if (!hostView || !glass || !anchor || anchor.superview != hostView) return NO;
+    NSArray<UIView *> *children=hostView.subviews;
+    NSUInteger glassIndex=[children indexOfObjectIdenticalTo:glass];
+    NSUInteger anchorIndex=[children indexOfObjectIdenticalTo:anchor];
+    if (anchorIndex == NSNotFound) return NO;
+    if (glassIndex == NSNotFound || glassIndex + 1 != anchorIndex) {
+        [hostView insertSubview:glass belowSubview:anchor];
+    }
+    return YES;
+}
