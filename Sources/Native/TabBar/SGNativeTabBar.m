@@ -35,6 +35,29 @@ UIView *SGNativeTabBarObjectField(UIView *tabBar, const char *name, Class expect
     return object;
 }
 
+static BOOL SGIsHostItemContainer(UIView *view) {
+    if (![view isKindOfClass:UIControl.class]) return NO;
+    NSString *name=NSStringFromClass(view.class);
+    return [name isEqualToString:@"ESTabBarController_swift.ESTabBarItemContainer"] ||
+           [name isEqualToString:@"_TtC24ESTabBarController_swift21ESTabBarItemContainer"];
+}
+
+static void SGCollectHostItemControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
+    if (!root || depth>5 || result.count>=5) return;
+    if (SGIsHostItemContainer(root)) {
+        [result addObject:(UIControl *)root];
+        return;
+    }
+    for (UIView *child in root.subviews) SGCollectHostItemControls(child,result,depth+1);
+}
+
+NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar) {
+    if (!SGNativeTabBarIsHost(tabBar)) return @[];
+    NSMutableArray<UIControl *> *result=[NSMutableArray arrayWithCapacity:5];
+    SGCollectHostItemControls(tabBar,result,0);
+    return [result copy];
+}
+
 static void SGHostLayout(UIView *tabBar, SEL command) {
     if (SGHostTabBarLayout) ((void (*)(id,SEL))SGHostTabBarLayout)(tabBar,command);
     if (SGLayoutHandler) SGLayoutHandler(tabBar);
