@@ -1,0 +1,12 @@
+#import "SGTabBarFeature.h"
+
+BOOL SGTabBarFeatureSnapshotIsCurrent(SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar) {
+    return SGNativeTabBarSnapshotMatches(snapshot, hostBar);
+}
+
+UITabBarItem *SGTabBarFeatureItemAtIndex(SGNativeTabBarSnapshot *snapshot,
+                                         UITabBar *hostBar,
+                                         NSUInteger index) {
+    if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar) || index >= snapshot.items.count) return nil;
+    return snapshot.items[index];
+}
