@@ -49,4 +49,8 @@ FOUNDATION_EXPORT void SGTabBarFeatureSuppressConfirmedBackdrops(UIView *hostVie
                                                                  NSArray<UIView *> *backdrops);
 FOUNDATION_EXPORT void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView);
 
+FOUNDATION_EXPORT BOOL SGTabBarFeatureApplyExactBackdrop(UITabBar *hostBar,
+                                                         UIVisualEffectView *glass,
+                                                         NSString *targetVersion);
+
 NS_ASSUME_NONNULL_END
