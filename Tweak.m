@@ -18,6 +18,7 @@
 #import "Sources/Features/Playback/SGPlaybackState.h"
 #import "Sources/Features/Playback/SGPlaybackPresentation.h"
 #import "Sources/Features/Playback/SGPlaybackGlassRenderer.h"
+#import "Sources/Features/Playback/SGPlaybackContentAdapter.h"
 #import "Sources/Features/Playback/SGPlaybackTransition.h"
 #import "Sources/Features/TabBar/SGTabBarFeature.h"
 
@@ -774,6 +775,7 @@ static void sgRefresh(UIView *v) {
     [report appendFormat:@"%@\n",SGPlaybackStateReport()];
     [report appendFormat:@"%@\n",SGPlaybackPresentationReport()];
     [report appendFormat:@"%@\n",SGPlaybackGlassRendererReport()];
+    [report appendFormat:@"%@\n",SGPlaybackContentReport()];
     [report appendFormat:@"%@\n",SGPlaybackTransitionReport()];
     [report appendString:SGPlaybackDiscoveryReport()];
     [report appendString:SGPlaybackSceneReport()];
