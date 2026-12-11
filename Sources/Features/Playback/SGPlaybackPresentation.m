@@ -1,6 +1,7 @@
 #import "SGPlaybackPresentation.h"
 #import "../../../SGTheme.h"
 #import "SGPlaybackGlassRenderer.h"
+#import "SGPlaybackTransition.h"
 #import <objc/runtime.h>
 
 static char SGPlaybackGlassKey;
@@ -29,7 +30,9 @@ static void SGApplyGlass(UIView *host, SGPlaybackHostRole role) {
         [host insertSubview:glass atIndex:0];
         SGPresentationApplied++;
     }
-    SGPlaybackGlassUpdate(glass,host,role);
+    SGPlaybackTransitionPhase phase=SGPlaybackTransitionCurrentPhase();
+    BOOL morphing=(phase==SGPlaybackTransitionPhaseExpanding || phase==SGPlaybackTransitionPhaseCollapsing);
+    SGPlaybackGlassUpdateAnimated(glass,host,role,morphing);
 }
 
 void SGPlaybackPresentationRefresh(void) {
