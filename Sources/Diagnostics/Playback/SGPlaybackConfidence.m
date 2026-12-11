@@ -1,5 +1,6 @@
 #import "SGPlaybackConfidence.h"
 #import "SGPlaybackScene.h"
+#import <math.h>
 
 @implementation SGPlaybackConfidence
 @end
@@ -10,7 +11,7 @@ static SGPlaybackConfidence *SGScore(SGPlaybackCandidate *c) {
     SGPlaybackConfidence *r=[SGPlaybackConfidence new]; r.className=c.className;
     CGFloat passes=MAX((CGFloat)c.observationPasses,1.0);
     CGFloat coverage=MIN(1.0,(CGFloat)c.presentPasses/passes);
-    CGFloat visibility=c.samples?MIN(1.0,(CGFloat)c.visibleSamples/(CGFloat)c.samples):0;
+    CGFloat visibility=c.presentPasses?MIN(1.0,(CGFloat)MIN(c.visibleSamples,c.presentPasses)/(CGFloat)c.presentPasses):0;
     CGFloat voteTotal=MAX((CGFloat)(c.compactVotes+c.fullVotes),1.0);
     CGFloat compactGeometry=(CGFloat)c.compactVotes/voteTotal;
     CGFloat fullGeometry=(CGFloat)c.fullVotes/voteTotal;
@@ -18,7 +19,7 @@ static SGPlaybackConfidence *SGScore(SGPlaybackCandidate *c) {
     NSUInteger spread=SGPlaybackSceneSpreadForClassName(c.className);
     CGFloat sceneBreadth=sceneCount?MIN(1.0,(CGFloat)spread/(CGFloat)sceneCount):0;
     CGFloat sceneExclusive=spread?1.0-sceneBreadth:0;
-    CGFloat evidence=MIN(1.0,(CGFloat)c.samples/6.0);
+    CGFloat evidence=MIN(1.0,(CGFloat)c.presentPasses/6.0);
 
     // Mini: compact geometry + persistence + cross-scene presence.
     CGFloat mini=(compactGeometry*0.38 + coverage*0.20 + sceneBreadth*0.24 + visibility*0.10 + (c.interactive?0.08:0))*100.0*evidence;
@@ -27,9 +28,9 @@ static SGPlaybackConfidence *SGScore(SGPlaybackCandidate *c) {
     r.miniPercent=SGClampPercent(mini); r.fullPercent=SGClampPercent(full);
     NSUInteger best=MAX(r.miniPercent,r.fullPercent);
     NSUInteger gap=(r.miniPercent>r.fullPercent)?r.miniPercent-r.fullPercent:r.fullPercent-r.miniPercent;
-    r.adapterReady=(best>=80 && gap>=20 && c.samples>=4 && c.visibleSamples>=2 && spread>0);
-    r.reason=[NSString stringWithFormat:@"samples=%lu coverage=%.2f scenes=%lu/%lu geometry=%lu/%lu",
-        (unsigned long)c.samples,coverage,(unsigned long)spread,(unsigned long)sceneCount,
+    r.adapterReady=(best>=80 && gap>=20 && c.confidence>=SGPlaybackCandidateConfidenceMedium && c.presentPasses>=4 && c.visibleSamples>=2 && spread>0);
+    r.reason=[NSString stringWithFormat:@"samples=%lu presentPasses=%lu coverage=%.2f scenes=%lu/%lu geometry=%lu/%lu",
+        (unsigned long)c.samples,(unsigned long)c.presentPasses,coverage,(unsigned long)spread,(unsigned long)sceneCount,
         (unsigned long)c.compactVotes,(unsigned long)c.fullVotes];
     return r;
 }
