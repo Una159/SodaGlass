@@ -333,8 +333,9 @@ NSArray<UITabBarItem *> *SGTabBarFeatureBuildProxyItems(SGNativeTabBarSnapshot *
     for (NSNumber *number in visibleIndices) {
         NSUInteger index=number.unsignedIntegerValue;
         if (index >= fallback.count) return nil;
-        UITabBarItem *source=SGTabBarFeatureItemAtIndex(snapshot,hostBar,index);
-        if (!source) return nil;
+        // The snapshot was validated before this loop; avoid a full
+        // host-hierarchy scan for each of the five item reads.
+        UITabBarItem *source=snapshot.items[index];
         UIImage *image=source.image ?: [UIImage systemImageNamed:fallback[index]];
         UITabBarItem *item=[[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[index]
                                                        image:image
@@ -353,8 +354,8 @@ void SGTabBarFeatureSyncProxyItems(UITabBar *proxyBar,
     if (!proxyBar || !SGTabBarFeatureSnapshotIsCurrent(snapshot,hostBar)) return;
     for (UITabBarItem *item in proxyBar.items) {
         NSUInteger index=(NSUInteger)item.tag;
-        UITabBarItem *source=SGTabBarFeatureItemAtIndex(snapshot,hostBar,index);
-        if (!source) continue;
+        if (index >= snapshot.items.count) continue;
+        UITabBarItem *source=snapshot.items[index];
         if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
         if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
         if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
