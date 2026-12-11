@@ -356,13 +356,12 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (@available(iOS 26.0,*)) {} else return sgStatus(bar,@"系统低于 iOS 26");
     if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"])
         return sgStatus(bar,@"未验证的宿主版本");
-    if (bar.items.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"宿主标签数 %lu/5",(unsigned long)bar.items.count]);
-    if (SGNativeTabBarSelectedIndex(bar) >= 5) return sgStatus(bar,@"宿主没有可确认的选中标签");
+    SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(bar);
+    if (!snapshot) return sgStatus(bar,@"宿主底栏结构未通过 5 项完整性校验");
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
         return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
-    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
-    if (controls.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"识别到 %lu/5 个宿主按钮",(unsigned long)controls.count]);
+    NSArray<UIControl *> *controls=snapshot.controls;
     NSMapTable *alreadyHidden = objc_getAssociatedObject(bar,&sgProxyHidden);
     CGFloat lastX = -CGFLOAT_MAX;
     for (UIControl *c in controls) {
@@ -396,7 +395,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     NSArray *visibleIndices=sgVisibleTabIndices();
     NSMutableArray *currentIndices=[NSMutableArray array];
     for (UITabBarItem *item in proxy.items) [currentIndices addObject:@(item.tag)];
-    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,bar.items) || ![currentIndices isEqual:visibleIndices]) {
+    if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,snapshot.items) || ![currentIndices isEqual:visibleIndices]) {
         needsValidation=YES;
         // Restore the old controls before binding replacements.
         NSMapTable *saved = objc_getAssociatedObject(bar,&sgProxyHidden);
@@ -404,13 +403,13 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         objc_setAssociatedObject(bar,&sgProxyHidden,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         proxy.hostControls = controls;
-        proxy.hostItems = bar.items;
+        proxy.hostItems = snapshot.items;
         NSMutableArray *items = [NSMutableArray array];
         NSArray *fallback = @[@"square.grid.2x2", @"waveform", @"music.note", @"gift", @"person.crop.circle"];
         NSArray *labels = @[@"发现", @"听抖音", @"音乐", @"福利", @"我的"];
         for (NSNumber *index in visibleIndices) {
             NSUInteger i=index.unsignedIntegerValue;
-            UITabBarItem *source = bar.items[i];
+            UITabBarItem *source = snapshot.items[i];
             UIImage *image = source.image ?: [UIImage systemImageNamed:fallback[i]];
             UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[i]
                                                             image:image selectedImage:source.selectedImage ?: image];
