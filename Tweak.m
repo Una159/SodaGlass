@@ -1168,67 +1168,6 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
 }
 @end
-/* SchubertAppStore 22.0.0 static component index.
-   Names below are verified directly in the decrypted main Mach-O; runtime scans only validate instances. */
-static NSArray<NSString *> *sgBinaryComponentClasses(void) {
-    static NSArray<NSString *> *classes; static dispatch_once_t once;
-    dispatch_once(&once,^{
-        classes=@[
-            @"ESTabBarController_swift.ESTabBar",
-            @"ESTabBarController_swift.ESTabBarItemContainer",
-            @"STDiscovery.DiscoveryCollectionView",
-            @"STDiscovery.DiscoveryFrameView",
-            @"BNUser.MeNaviBar",
-            @"BNUser.BNSettingFrameView",
-            @"BNUser.SettingFrameView",
-            @"BNUser.SettingArrowCell",
-            @"BNUser.SettingSwitchCell",
-            @"BNPlay.RecommendPageView",
-            @"BNPlay.ShortLyricCell",
-            @"BNPlay.BNFeaturedCommentCell",
-            @"BNPlay.BNPlaySongtabTitleView",
-            @"BNPlay.SongTabTitleView",
-            @"BNPlay.ListenVideoNestedCollectionView"
-        ];
-    });
-    return classes;
-}
-static BOOL sgBinaryIndexedClass(UIView *v) {
-    NSString *name=NSStringFromClass(v.class);
-    if ([sgBinaryComponentClasses() containsObject:name]) return YES;
-    // Swift runtime may expose the mangled runtime name on some builds.
-    static NSSet<NSString *> *mangled; static dispatch_once_t once;
-    dispatch_once(&once,^{
-        mangled=[NSSet setWithArray:@[
-            @"_TtC24ESTabBarController_swift8ESTabBar",
-            @"_TtC24ESTabBarController_swift21ESTabBarItemContainer",
-            @"_TtC11STDiscovery23DiscoveryCollectionView",
-            @"_TtC11STDiscovery18DiscoveryFrameView",
-            @"_TtC6BNUser9MeNaviBar",
-            @"_TtC6BNUser18BNSettingFrameView",
-            @"_TtC6BNUser16SettingFrameView",
-            @"_TtC6BNUser16SettingArrowCell",
-            @"_TtC6BNUser17SettingSwitchCell",
-            @"_TtC6BNPlay14ShortLyricCell",
-            @"_TtC6BNPlay21BNFeaturedCommentCell",
-            @"_TtC6BNPlay22BNPlaySongtabTitleView",
-            @"_TtC6BNPlay16SongTabTitleView",
-            @"_TtC6BNPlay31ListenVideoNestedCollectionView"
-        ]];
-    });
-    return [mangled containsObject:name];
-}
-static NSString *sgBinaryComponentRole(UIView *v) {
-    NSString *n=NSStringFromClass(v.class);
-    if ([n containsString:@"ESTabBar"]) return @"bottom-tab";
-    if ([n containsString:@"Discovery"]) return @"discovery";
-    if ([n containsString:@"MeNaviBar"]) return @"mine-navigation";
-    if ([n containsString:@"Setting"]) return @"settings";
-    if ([n containsString:@"Recommend"] || [n containsString:@"Lyric"] || [n containsString:@"Comment"] || [n containsString:@"SongTab"]) return @"recommend-play";
-    if ([n containsString:@"ListenVideo"]) return @"listen-video";
-    return @"binary-indexed";
-}
-
 /* Read-only snapshots: only UIKit class names, geometry and presentation state. */
 static NSString *sgDiagAppliedState(UIView *v) {
     UIView *glass=objc_getAssociatedObject(v,&sgGlass);
@@ -1269,7 +1208,7 @@ static void sgDiagScan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *pages, 
     BOOL root=[n isEqualToString:@"DanceUIParchment.PagingView"] || [n isEqualToString:@"BNUser.STUserFrameView"] || [n isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"];
     BOOL top=r.size.width>=28 && r.size.height>=22 && r.size.height<=110 && CGRectGetMinY(r)>=40 && CGRectGetMaxY(r)<=280;
     BOOL named=[lower containsString:@"search"] || [lower containsString:@"pagebar"] || [lower containsString:@"navigation"] || [lower containsString:@"segment"] || [lower containsString:@"menu"] || [lower containsString:@"card"] || [lower containsString:@"player"] || [lower containsString:@"setting"] || [lower containsString:@"cell"] || [lower containsString:@"button"] || [lower containsString:@"control"] || [lower containsString:@"switch"];
-    BOOL indexed=sgBinaryIndexedClass(v);
+    BOOL indexed=SGDiagnosticsIsBinaryIndexedView(v);
     BOOL appClass=[n hasPrefix:@"BN"] || [n containsString:@"DanceUI"] || [n hasPrefix:@"STDiscovery"] || [n hasPrefix:@"STComment"];
     BOOL interactive=[v isKindOfClass:UIControl.class] || v.gestureRecognizers.count>0 || [lower containsString:@"hittest"];
     if (indexed || root) [pages insertObject:v atIndex:0];
@@ -1289,7 +1228,7 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
     for (NSUInteger pass=0;pass<3;pass++) for (UIView *v in nodes) {
         NSString *n=NSStringFromClass(v.class);
         BOOL root=[n isEqualToString:@"DanceUIParchment.PagingView"] || [n isEqualToString:@"BNUser.STUserFrameView"] || [n isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"];
-        BOOL indexed=sgBinaryIndexedClass(v);
+        BOOL indexed=SGDiagnosticsIsBinaryIndexedView(v);
         BOOL wanted=(pass==0?indexed:(pass==1?root:(!indexed&&!root)));
         if (!wanted || shown>=48) continue;
         CGRect r=[v convertRect:v.bounds toView:w];
@@ -1297,7 +1236,7 @@ static NSString *sgDiagSnapshot(UIWindow *w) {
         if ([seen containsObject:key]) continue;
         [seen addObject:key]; shown++;
         NSString *parent=NSStringFromClass(v.superview.class);
-        [s appendFormat:@"%@ %@ parent=%@ path=%@%@\n",indexed?@"BINARY":(root?@"PAGE":@"HOST"),sgDiagNode(v,w),parent,sgDiagPath(v,w),indexed?[NSString stringWithFormat:@" role=%@",sgBinaryComponentRole(v)]:@""];
+        [s appendFormat:@"%@ %@ parent=%@ path=%@%@\n",indexed?@"BINARY":(root?@"PAGE":@"HOST"),sgDiagNode(v,w),parent,sgDiagPath(v,w),indexed?[NSString stringWithFormat:@" role=%@",SGDiagnosticsBinaryRole(v)]:@""];
         if (root) {
             NSUInteger count=0;
             for (UIView *child in v.subviews) {
