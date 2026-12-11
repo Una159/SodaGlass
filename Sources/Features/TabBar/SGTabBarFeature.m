@@ -529,3 +529,16 @@ NSString *SGTabBarFeatureRecordProxyFailure(UITabBar *hostBar,
     NSString *detail=reason.length ? reason : @"未知验证错误";
     return [NSString stringWithFormat:@"已保留原底栏：%@",detail];
 }
+
+static char SGTabBarProxyBarKey;
+
+UITabBar *SGTabBarFeatureProxyBar(UITabBar *hostBar) {
+    if (!hostBar) return nil;
+    id proxy=objc_getAssociatedObject(hostBar,&SGTabBarProxyBarKey);
+    return [proxy isKindOfClass:UITabBar.class] ? proxy : nil;
+}
+
+void SGTabBarFeatureSetProxyBar(UITabBar *hostBar, UITabBar *proxyBar) {
+    if (!hostBar) return;
+    objc_setAssociatedObject(hostBar,&SGTabBarProxyBarKey,proxyBar,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
