@@ -346,3 +346,17 @@ void SGTabBarFeatureSyncProxyItems(UITabBar *proxyBar,
         if (item.enabled != source.enabled) item.enabled=source.enabled;
     }
 }
+
+UITabBarItem *SGTabBarFeatureProxyItemForHostIndex(UITabBar *proxyBar, NSUInteger hostIndex) {
+    if (!proxyBar) return nil;
+    for (UITabBarItem *item in proxyBar.items) {
+        if ((NSUInteger)item.tag == hostIndex) return item;
+    }
+    return nil;
+}
+
+void SGTabBarFeatureSyncProxySelection(UITabBar *proxyBar, NSUInteger hostIndex) {
+    if (!proxyBar) return;
+    UITabBarItem *item=SGTabBarFeatureProxyItemForHostIndex(proxyBar,hostIndex);
+    if (proxyBar.selectedItem != item) proxyBar.selectedItem=item;
+}
