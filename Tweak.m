@@ -114,16 +114,10 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     // Never hide a view that owns tab controls. Use named decorative fields only.
     sgClearColor(bar, bg);
     sgClearColor(bar, content);
-    sgHideESTabBackdrop(bar, bg, content);
-    sgHideESTabBackdrop(bar, confirmed[@"backgroundImageView"], content);
-    sgHideESTabBackdrop(bar, confirmed[@"backgroundEffectView"], content);
-    sgHideESTabBackdrop(bar, confirmed[@"shadowImageView"], content);
-    // UIKit's separate full-width background can also cover the material.
-    for (UIView *child in [bar.subviews copy]) {
-        NSString *name = NSStringFromClass(child.class);
-        if (child != glass && ([child isKindOfClass:UIVisualEffectView.class] || [name isEqualToString:@"_UIBarBackground"] || [name isEqualToString:@"_UITabBarBackgroundView"]) &&
-            sgMatchesBarGeometry(child,bar))
-            sgHideESTabBackdrop(bar,child,content);
+    // Native identifies confirmed/system decorative candidates; presentation owns reversible suppression.
+    for (UIView *backdrop in SGNativeTabBarDecorativeBackdrops(bar, @"22.0.0")) {
+        if (backdrop != glass && sgMatchesBarGeometry(backdrop,bar))
+            sgHideESTabBackdrop(bar,backdrop,content);
     }
     // The glass stays directly behind the original content (above decorative siblings).
     UIView *anchor=SGNativeTabBarContentAnchor(bar,content);
