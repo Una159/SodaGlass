@@ -15,6 +15,12 @@ typedef NS_ENUM(NSUInteger, SGPlaybackCandidateConfidence) {
 @property(nonatomic,assign) CGFloat minHeight;
 @property(nonatomic,assign) CGFloat maxHeight;
 @property(nonatomic,assign) BOOL interactive;
+@property(nonatomic,assign) NSUInteger visibleSamples;
+@property(nonatomic,assign) NSUInteger windowSamples;
+@property(nonatomic,copy) NSString *parentClassName;
+@property(nonatomic,copy) NSString *childClassSummary;
+@property(nonatomic,copy) NSString *hierarchyPath;
+@property(nonatomic,assign) CGRect lastWindowFrame;
 @end
 
 FOUNDATION_EXPORT void SGPlaybackDiscoveryObserveTree(UIView *root);
