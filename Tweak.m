@@ -15,6 +15,7 @@
 #import "Sources/Diagnostics/Playback/SGPlaybackScene.h"
 #import "Sources/Diagnostics/Playback/SGPlaybackConfidence.h"
 #import "Sources/Diagnostics/Playback/SGPlaybackPromotion.h"
+#import "Sources/Diagnostics/Playback/SGPlaybackAdapterSuggestion.h"
 #import "Sources/Features/Playback/SGPlaybackState.h"
 #import "Sources/Features/Playback/SGPlaybackPresentation.h"
 #import "Sources/Features/Playback/SGPlaybackGlassRenderer.h"
@@ -789,6 +790,7 @@ static void sgRefresh(UIView *v) {
     [report appendString:SGPlaybackSceneReport()];
     [report appendString:SGPlaybackConfidenceReport()];
     [report appendString:SGPlaybackPromotionReport()];
+    [report appendString:SGPlaybackAdapterSuggestionReport()];
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
