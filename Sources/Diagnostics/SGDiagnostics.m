@@ -53,6 +53,14 @@ static NSString *SGDiagApplied(UIView *view) { UIView *glass=gGlassProvider?gGla
 static NSString *SGDiagControl(UIView *view) { if(![view isKindOfClass:UIControl.class]) return @""; UIControl *control=(UIControl *)view; NSMutableArray *actions=[NSMutableArray array]; for(id target in control.allTargets) for(NSString *name in [control actionsForTarget:target forControlEvent:UIControlEventAllEvents]) if(![actions containsObject:name]) [actions addObject:name]; return [NSString stringWithFormat:@" control=1 enabled=%d selected=%d events=0x%lx actions=%@",control.enabled,control.selected,(unsigned long)control.allControlEvents,actions.count?[actions componentsJoinedByString:@","]:@"-"]; }
 static NSString *SGDiagNode(UIView *view, UIWindow *window) { UIColor *bg=view.backgroundColor; CGFloat alpha=bg?CGColorGetAlpha(bg.CGColor):0; CGRect r=[view convertRect:view.bounds toView:window]; return [NSString stringWithFormat:@"%@ %@ h=%d a=%.2f bg=%.2f opaque=%d clip=%d z=%.1f layerH=%d layerA=%.2f children=%lu%@ applied=%@",NSStringFromClass(view.class),NSStringFromCGRect(r),view.hidden,view.alpha,alpha,view.opaque,view.clipsToBounds,view.layer.zPosition,view.layer.hidden,view.layer.opacity,(unsigned long)view.subviews.count,SGDiagControl(view),SGDiagApplied(view)]; }
 static BOOL SGDiagRoot(NSString *name) { return [name isEqualToString:@"DanceUIParchment.PagingView"]||[name isEqualToString:@"BNUser.STUserFrameView"]||[name isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"]; }
+static BOOL SGDiagPriorityName(NSString *lower) {
+    return [lower containsString:@"search"] || [lower containsString:@"navigation"] ||
+        [lower containsString:@"navi"] || [lower containsString:@"play"] ||
+        [lower containsString:@"player"] || [lower containsString:@"lyric"] ||
+        [lower containsString:@"comment"] || [lower containsString:@"songtab"] ||
+        [lower containsString:@"menu"] || [lower containsString:@"card"] ||
+        [lower containsString:@"setting"] || [lower containsString:@"button"];
+}
 static void SGDiagScan(UIView *view, UIWindow *window, NSMutableArray *nodes, NSMutableArray *tabs, NSUInteger depth, NSUInteger *budget) {
     if(!*budget||depth>40||!SGDiagVisible(view,window)||CGRectIsEmpty(CGRectIntersection([view convertRect:view.bounds toView:window],window.bounds))) return; --*budget;
     if(gTabProvider&&gTabProvider(view)){ if(tabs.count<4)[tabs addObject:view]; return; }
@@ -63,7 +71,23 @@ static void SGDiagScan(UIView *view, UIWindow *window, NSMutableArray *nodes, NS
 NSString *SGDiagnosticsRuntimeSnapshot(UIWindow *window) {
     if(!window) return @"无窗口"; NSMutableArray *nodes=[NSMutableArray array], *tabs=[NSMutableArray array]; NSUInteger budget=6000; SGDiagScan(window,window,nodes,tabs,0,&budget); NSMutableString *out=[NSMutableString stringWithFormat:@"window=%@ candidates=%lu scanRemaining=%lu\\n",NSStringFromCGRect(window.bounds),(unsigned long)nodes.count,(unsigned long)budget];
     for(UIView *bar in tabs){ UIView *glass=gGlassProvider?gGlassProvider(bar):nil; NSUInteger selected=gSelectionProvider?gSelectionProvider(bar):NSNotFound; [out appendFormat:@"TAB selected=%lu frame=%@ glass=%@ effect=%@ path=%@\\n",(unsigned long)selected,NSStringFromCGRect([bar convertRect:bar.bounds toView:window]),glass?NSStringFromCGRect([glass convertRect:glass.bounds toView:window]):@"nil",[glass isKindOfClass:UIVisualEffectView.class]?NSStringFromClass(((UIVisualEffectView *)glass).effect.class):@"nil",SGDiagPath(bar,window)]; }
-    NSMutableSet *seen=[NSMutableSet set]; NSUInteger shown=0; for(NSUInteger pass=0;pass<3;pass++) for(UIView *view in nodes){ NSString *name=NSStringFromClass(view.class); BOOL root=SGDiagRoot(name), indexed=SGDiagnosticsIsBinaryIndexedView(view), wanted=(pass==0?indexed:(pass==1?root:(!indexed&&!root))); if(!wanted||shown>=48)continue; CGRect r=[view convertRect:view.bounds toView:window]; NSString *key=[NSString stringWithFormat:@"%@|%.0f|%.0f|%.0f|%.0f",name,r.origin.x,r.origin.y,r.size.width,r.size.height]; if([seen containsObject:key])continue; [seen addObject:key]; shown++; [out appendFormat:@"%@ %@ parent=%@ path=%@%@\\n",indexed?@"BINARY":(root?@"PAGE":@"HOST"),SGDiagNode(view,window),NSStringFromClass(view.superview.class),SGDiagPath(view,window),indexed?[NSString stringWithFormat:@" role=%@",SGDiagnosticsBinaryRole(view)]:@""]; if(root){ NSUInteger count=0; for(UIView *child in view.subviews){ if(count>=8||!SGDiagVisible(child,window))continue; count++; [out appendFormat:@" child %@ path=%@\\n",SGDiagNode(child,window),SGDiagPath(child,window)]; } } }
+    NSMutableSet *seen=[NSMutableSet set]; NSUInteger shown=0;
+    // Preserve binary-confirmed and semantically useful host candidates first.
+    // This keeps playback/search/navigation evidence ahead of generic cells when
+    // the unified report later trims a page for clipboard size.
+    for(NSUInteger pass=0;pass<4;pass++) for(UIView *view in nodes){
+        NSString *name=NSStringFromClass(view.class), *lower=name.lowercaseString;
+        BOOL root=SGDiagRoot(name), indexed=SGDiagnosticsIsBinaryIndexedView(view);
+        BOOL priority=!indexed&&!root&&SGDiagPriorityName(lower);
+        BOOL wanted=(pass==0?indexed:(pass==1?root:(pass==2?priority:(!indexed&&!root&&!priority))));
+        if(!wanted||shown>=48)continue;
+        CGRect r=[view convertRect:view.bounds toView:window];
+        NSString *key=[NSString stringWithFormat:@"%@|%.0f|%.0f|%.0f|%.0f",name,r.origin.x,r.origin.y,r.size.width,r.size.height];
+        if([seen containsObject:key])continue;
+        [seen addObject:key]; shown++;
+        [out appendFormat:@"%@ %@ parent=%@ path=%@%@\\n",indexed?@"BINARY":(root?@"PAGE":(priority?@"PRIORITY":@"HOST")),SGDiagNode(view,window),NSStringFromClass(view.superview.class),SGDiagPath(view,window),indexed?[NSString stringWithFormat:@" role=%@",SGDiagnosticsBinaryRole(view)]:@""];
+        if(root){ NSUInteger count=0; for(UIView *child in view.subviews){ if(count>=8||!SGDiagVisible(child,window))continue; count++; [out appendFormat:@" child %@ path=%@\\n",SGDiagNode(child,window),SGDiagPath(child,window)]; } }
+    }
     if(nodes.count>shown)[out appendFormat:@"INDEX summary shown=%lu total=%lu truncated=%lu\\n",(unsigned long)shown,(unsigned long)nodes.count,(unsigned long)(nodes.count-shown)]; return out;
 }
 
