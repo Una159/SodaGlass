@@ -360,3 +360,35 @@ void SGTabBarFeatureSyncProxySelection(UITabBar *proxyBar, NSUInteger hostIndex)
     UITabBarItem *item=SGTabBarFeatureProxyItemForHostIndex(proxyBar,hostIndex);
     if (proxyBar.selectedItem != item) proxyBar.selectedItem=item;
 }
+
+static char SGTabBarProxyHiddenViewsKey;
+
+static NSMapTable<UIView *,NSNumber *> *SGTabBarFeatureProxyHiddenMap(UIView *hostView, BOOL create) {
+    if (!hostView) return nil;
+    NSMapTable<UIView *,NSNumber *> *map=objc_getAssociatedObject(hostView,&SGTabBarProxyHiddenViewsKey);
+    if (!map && create) {
+        map=[NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(hostView,&SGTabBarProxyHiddenViewsKey,map,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return map;
+}
+
+BOOL SGTabBarFeatureViewWasHiddenByProxy(UIView *hostView, UIView *view) {
+    return view && [SGTabBarFeatureProxyHiddenMap(hostView,NO) objectForKey:view] != nil;
+}
+
+void SGTabBarFeatureHideViewForProxy(UIView *hostView, UIView *view) {
+    if (!hostView || !view || view.hidden) return;
+    NSMapTable<UIView *,NSNumber *> *map=SGTabBarFeatureProxyHiddenMap(hostView,YES);
+    if (![map objectForKey:view]) [map setObject:@(view.hidden) forKey:view];
+    view.hidden=YES;
+}
+
+void SGTabBarFeatureRestoreProxyHiddenViews(UIView *hostView) {
+    NSMapTable<UIView *,NSNumber *> *map=SGTabBarFeatureProxyHiddenMap(hostView,NO);
+    for (UIView *view in map.keyEnumerator) {
+        NSNumber *hidden=[map objectForKey:view];
+        if (hidden && view.hidden) view.hidden=hidden.boolValue;
+    }
+    objc_setAssociatedObject(hostView,&SGTabBarProxyHiddenViewsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
