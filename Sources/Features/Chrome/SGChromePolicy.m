@@ -28,6 +28,8 @@ void SGChromePolicyReset(void) {
     SGChromeCoordinatorReset(); SGLastRecommendedGap=0; SGLastLift=0;
 }
 
+CGFloat SGChromePolicyRecommendedLift(void) { return SGLastLift; }
+
 NSString *SGChromePolicyReport(void) {
     return [NSString stringWithFormat:@"chromePolicy minGap=%.1f recommendedLift=%.1f passes=%lu compactReady=%lu fullReady=%lu deferred=%lu reduceMotion=%@ boldText=%@",
         SGLastRecommendedGap,SGLastLift,(unsigned long)SGPolicyPasses,(unsigned long)SGCompactReady,
