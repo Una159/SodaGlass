@@ -358,16 +358,12 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
     NSArray<UIControl *> *controls=snapshot.controls;
+    if (!SGNativeTabBarSnapshotHasStableLayout(snapshot,bar))
+        return sgStatus(bar,@"宿主按钮尚未完成稳定布局或事件校验");
     NSMapTable *alreadyHidden = objc_getAssociatedObject(bar,&sgProxyHidden);
-    CGFloat lastX = -CGFLOAT_MAX;
-    for (UIControl *c in controls) {
-        CGRect r = [c convertRect:c.bounds toView:bar];
-        if (!SGNativeTabBarCanForwardControl(bar,c)) return sgStatus(bar,[NSString stringWithFormat:@"宿主按钮当前不可安全转发：%lu",(unsigned long)[controls indexOfObjectIdenticalTo:c]]);
-        if (c.bounds.size.width < 20 || c.bounds.size.height < 20 ||
-            CGRectGetMidX(r) <= lastX || (c.hidden && ![alreadyHidden objectForKey:c]))
-            return sgStatus(bar,@"宿主按钮尚未布局或已有隐藏项");
-        lastX=CGRectGetMidX(r);
-    }
+    for (UIControl *control in controls)
+        if (control.hidden && ![alreadyHidden objectForKey:control])
+            return sgStatus(bar,@"宿主存在非 SodaGlass 隐藏项");
     SGNativeProxyBar *proxy = objc_getAssociatedObject(bar,&sgProxyKey);
     BOOL needsValidation = ![objc_getAssociatedObject(bar,&sgProxyActive) boolValue];
     if (!proxy) {
