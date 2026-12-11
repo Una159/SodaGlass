@@ -420,3 +420,73 @@ BOOL SGTabBarFeatureProxyMatchesVisibleIndices(UITabBar *proxyBar,
     }
     return YES;
 }
+
+static BOOL SGTabBarFeatureVisibleIn(UIView *view, UIView *root) {
+    for (UIView *current=view; current; current=current.superview) {
+        if (current.hidden || current.alpha<0.1 || current.layer.hidden || current.layer.opacity<0.1) return NO;
+        if (current==root) return YES;
+    }
+    return NO;
+}
+
+static void SGTabBarFeatureCollectVisibleLabels(UIView *root,
+                                                UITabBar *proxyBar,
+                                                NSMutableSet<NSString *> *labels,
+                                                NSUInteger depth) {
+    if (depth>9 || !SGTabBarFeatureVisibleIn(root,proxyBar)) return;
+    if ([root isKindOfClass:UILabel.class]) {
+        UILabel *label=(UILabel *)root;
+        CGRect rect=[label convertRect:label.bounds toView:proxyBar];
+        CGRect visible=CGRectIntersection(rect,proxyBar.bounds);
+        if (label.text.length && label.textColor && CGColorGetAlpha(label.textColor.CGColor)>0.1 &&
+            !CGRectIsNull(visible) && CGRectGetWidth(visible)>4 && CGRectGetHeight(visible)>4)
+            [labels addObject:label.text];
+    }
+    for (UIView *child in root.subviews)
+        SGTabBarFeatureCollectVisibleLabels(child,proxyBar,labels,depth+1);
+}
+
+NSString *SGTabBarFeatureProxyPresentationProblem(UITabBar *proxyBar, UITabBar *hostBar) {
+    if (!proxyBar || !hostBar || !hostBar.window || proxyBar.window!=hostBar.window ||
+        proxyBar.superview!=hostBar.superview) return @"代理未进入宿主窗口";
+    if (!SGTabBarFeatureVisibleIn(hostBar,hostBar.window) ||
+        !SGTabBarFeatureVisibleIn(proxyBar,hostBar.window) ||
+        proxyBar.bounds.size.width<200 || proxyBar.bounds.size.height<40)
+        return @"代理不可见或尺寸异常";
+
+    CGRect frame=[proxyBar convertRect:proxyBar.bounds toView:hostBar.window];
+    CGRect visible=CGRectIntersection(frame,hostBar.window.bounds);
+    if (CGRectIsNull(visible) || CGRectGetWidth(visible)<frame.size.width*0.9 ||
+        CGRectGetHeight(visible)<frame.size.height*0.8) return @"代理超出屏幕";
+
+    NSMutableSet<NSString *> *labels=[NSMutableSet set];
+    SGTabBarFeatureCollectVisibleLabels(proxyBar,proxyBar,labels,0);
+    NSUInteger drawn=0;
+    for (UITabBarItem *item in proxyBar.items)
+        if (item.title.length && [labels containsObject:item.title]) drawn++;
+    NSUInteger expected=proxyBar.items.count;
+    if (expected<2 || expected>5 || drawn!=expected)
+        return [NSString stringWithFormat:@"系统标签尚未绘制 %lu/%lu",
+                (unsigned long)drawn,(unsigned long)expected];
+
+    CGFloat row=MAX(28,proxyBar.bounds.size.height-proxyBar.safeAreaInsets.bottom);
+    NSUInteger hits=0;
+    CGRect platter=CGRectMake(0,0,proxyBar.bounds.size.width,row);
+    for (UIView *child in proxyBar.subviews) {
+        if ([NSStringFromClass(child.class) isEqual:@"UIKit._UITabBarItemPlatterView"]) {
+            platter=[child convertRect:child.bounds toView:proxyBar];
+            break;
+        }
+    }
+    for (NSUInteger index=0; index<expected; index++) {
+        CGPoint point=CGPointMake(CGRectGetMinX(platter)+CGRectGetWidth(platter)*(index+0.5)/expected,
+                                  CGRectGetMidY(platter));
+        UIView *hit=[proxyBar.superview hitTest:[proxyBar convertPoint:point toView:proxyBar.superview]
+                                     withEvent:nil];
+        if (hit && hit!=proxyBar && [hit isDescendantOfView:proxyBar]) hits++;
+    }
+    if (hits!=expected)
+        return [NSString stringWithFormat:@"系统标签触摸路由 %lu/%lu",
+                (unsigned long)hits,(unsigned long)expected];
+    return nil;
+}
