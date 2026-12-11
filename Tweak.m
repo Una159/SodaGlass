@@ -227,17 +227,17 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"])
         return sgStatus(bar,@"未验证的宿主版本");
     SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(bar);
-    if (!snapshot) return sgStatus(bar,@"宿主底栏结构未通过 5 项完整性校验");
+    if (!snapshot) return sgProxyFail(bar,@"宿主底栏结构未通过 5 项完整性校验");
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
-        return sgStatus(bar,@"暂不支持从右向左排列");
+        return sgProxyFail(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
     NSArray<UIControl *> *controls=SGTabBarFeatureControls(snapshot,bar);
-    if (!controls) return sgStatus(bar,@"宿主控件快照已失效");
+    if (!controls) return sgProxyFail(bar,@"宿主控件快照已失效");
     if (!SGNativeTabBarSnapshotHasStableLayout(snapshot,bar))
-        return sgStatus(bar,@"宿主按钮尚未完成稳定布局或事件校验");
+        return sgProxyFail(bar,@"宿主按钮尚未完成稳定布局或事件校验");
     for (UIControl *control in controls)
         if (control.hidden && !SGTabBarFeatureViewWasHiddenByProxy(bar,control))
-            return sgStatus(bar,@"宿主存在非 SodaGlass 隐藏项");
+            return sgProxyFail(bar,@"宿主存在非 SodaGlass 隐藏项");
     SGNativeProxyBar *proxy = (SGNativeProxyBar *)SGTabBarFeatureProxyBar((UITabBar *)bar);
     BOOL needsValidation = !SGTabBarFeatureProxyIsActive(bar);
     if (!proxy) {
