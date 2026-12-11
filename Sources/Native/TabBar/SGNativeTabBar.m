@@ -183,9 +183,8 @@ static BOOL SGIsHostItemContainer(UIView *view) {
 }
 
 static void SGCollectHostItemControls(UIView *root, NSMutableArray<UIControl *> *result, NSUInteger depth) {
-    // Collect one extra match so an unexpected sixth host control cannot
-    // be silently truncated into a seemingly valid five-tab structure.
-    if (!root || depth>5 || result.count>=6) return;
+    // Traverse a bounded hierarchy without silently accepting extra controls.
+    if (!root || depth>8 || result.count>=12) return;
     if (SGIsHostItemContainer(root)) {
         [result addObject:(UIControl *)root];
         return;
@@ -195,8 +194,20 @@ static void SGCollectHostItemControls(UIView *root, NSMutableArray<UIControl *> 
 
 NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar) {
     if (!SGNativeTabBarIsHost(tabBar)) return @[];
-    NSMutableArray<UIControl *> *result=[NSMutableArray arrayWithCapacity:5];
+    NSMutableArray<UIControl *> *result=[NSMutableArray arrayWithCapacity:6];
     SGCollectHostItemControls(tabBar,result,0);
+    if (result.count != 5) {
+        // Extra host containers can be retained for transitions or used as
+        // non-interactive decoration. Only discard those that cannot receive
+        // a native tab action; never guess which of six live buttons to use.
+        NSMutableArray<UIControl *> *actionable=[NSMutableArray arrayWithCapacity:5];
+        for (UIControl *control in result) {
+            if (SGNativeTabBarForwardingEvent(control) != 0)
+                [actionable addObject:control];
+        }
+        if (actionable.count != 5) return @[];
+        result=actionable;
+    }
     [result sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
         CGFloat ax=CGRectGetMidX([a convertRect:a.bounds toView:tabBar]);
         CGFloat bx=CGRectGetMidX([b convertRect:b.bounds toView:tabBar]);
