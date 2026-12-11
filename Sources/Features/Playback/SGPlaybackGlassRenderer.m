@@ -1,0 +1,61 @@
+#import "SGPlaybackGlassRenderer.h"
+#import "../../../SGTheme.h"
+#import <objc/runtime.h>
+#import <objc/message.h>
+
+static char SGGlassBackendKey;
+static NSUInteger SGNativeCreated, SGMaterialCreated, SGUpdates;
+
+static UIVisualEffect *SGNativeGlassEffect(void) {
+    Class cls=NSClassFromString(@"UIGlassEffect");
+    if (!cls) return nil;
+    SEL make=NSSelectorFromString(@"effectWithStyle:");
+    if ([cls respondsToSelector:make]) {
+        id effect=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,make,0);
+        if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+    }
+    id effect=[[cls alloc] init];
+    return [effect isKindOfClass:UIVisualEffect.class]?effect:nil;
+}
+
+UIView *SGPlaybackGlassCreate(SGPlaybackHostRole role) {
+    UIVisualEffect *effect=SGNativeGlassEffect();
+    SGPlaybackGlassBackend backend=effect?SGPlaybackGlassBackendNative:SGPlaybackGlassBackendMaterial;
+    if (!effect) effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:effect];
+    glass.userInteractionEnabled=NO; glass.accessibilityElementsHidden=YES;
+    glass.layer.cornerCurve=kCACornerCurveContinuous;
+    objc_setAssociatedObject(glass,&SGGlassBackendKey,@(backend),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (backend==SGPlaybackGlassBackendNative) SGNativeCreated++; else SGMaterialCreated++;
+    return glass;
+}
+
+SGPlaybackGlassBackend SGPlaybackGlassBackendForView(UIView *glass) {
+    return [objc_getAssociatedObject(glass,&SGGlassBackendKey) unsignedIntegerValue];
+}
+
+void SGPlaybackGlassUpdate(UIView *glass, UIView *host, SGPlaybackHostRole role) {
+    if (!glass || !host) return;
+    SGUpdates++;
+    glass.frame=host.bounds;
+    glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    CGFloat h=CGRectGetHeight(host.bounds);
+    CGFloat radius=role==SGPlaybackHostRoleCompact?MIN(24.0,h*0.5):MIN(32.0,h*0.12);
+    glass.layer.cornerRadius=MAX(12.0,radius);
+    glass.clipsToBounds=YES;
+    BOOL dark=host.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
+    glass.layer.borderWidth=0.5;
+    glass.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:dark?0.16:0.30].CGColor;
+    // Shadow belongs to host so clipping the glass never clips the elevation.
+    host.layer.cornerCurve=kCACornerCurveContinuous;
+    host.layer.shadowColor=UIColor.blackColor.CGColor;
+    host.layer.shadowOpacity=role==SGPlaybackHostRoleCompact?(dark?0.28:0.14):(dark?0.18:0.10);
+    host.layer.shadowRadius=role==SGPlaybackHostRoleCompact?14.0:20.0;
+    host.layer.shadowOffset=CGSizeMake(0,role==SGPlaybackHostRoleCompact?6.0:10.0);
+}
+
+NSString *SGPlaybackGlassRendererReport(void) {
+    return [NSString stringWithFormat:@"playbackGlass nativeCreated=%lu materialCreated=%lu updates=%lu nativeAPI=%@",
+        (unsigned long)SGNativeCreated,(unsigned long)SGMaterialCreated,(unsigned long)SGUpdates,
+        NSClassFromString(@"UIGlassEffect")?@"available":@"fallback"];
+}
