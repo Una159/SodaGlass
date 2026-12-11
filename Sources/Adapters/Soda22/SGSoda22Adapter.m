@@ -10,6 +10,9 @@ static NSArray<NSString *> *SGExact(NSString *key) {
             @"discovery": @[@"STDiscovery.DiscoveryCollectionView", @"STDiscovery.DiscoveryFrameView",
                             @"_TtC11STDiscovery23DiscoveryCollectionView", @"_TtC11STDiscovery18DiscoveryFrameView"],
             @"navigation": @[@"BNUser.MeNaviBar", @"_TtC6BNUser9MeNaviBar"],
+            @"pagebar": @[@"BNCommonAdapter.STPageBar", @"DanceUIParchment.PagingView", @"DanceUIParchment.PageItemCell"],
+            @"profile": @[@"BNUser.LibraryCell", @"BNUser.STUserFrameView"],
+            @"button": @[@"BNSceneContract.BNCollectButton", @"BNUser.SettingSwitchView"],
             @"playback": @[@"BNPlay.RecommendPageView", @"BNPlay.ShortLyricCell", @"BNPlay.BNFeaturedCommentCell",
                            @"BNPlay.BNPlaySongtabTitleView", @"BNPlay.SongTabTitleView", @"BNPlay.ListenVideoNestedCollectionView",
                            @"_TtC6BNPlay14ShortLyricCell", @"_TtC6BNPlay21BNFeaturedCommentCell",
@@ -30,6 +33,9 @@ SGSodaSurface SGSodaSurfaceForClassName(NSString *name) {
     if (SGIn(name,@"discovery")) return SGSodaSurfaceDiscovery;
     if (SGIn(name,@"navigation")) return SGSodaSurfaceNavigation;
     if (SGIn(name,@"playback")) return SGSodaSurfacePlayback;
+    if (SGIn(name,@"pagebar")) return SGSodaSurfacePageBar;
+    if (SGIn(name,@"profile")) return SGSodaSurfaceProfile;
+    if (SGIn(name,@"button")) return SGSodaSurfaceButton;
     if (SGIn(name,@"settings")) return SGSodaSurfaceSettings;
     NSString *lower=name.lowercaseString;
     if ([lower containsString:@"searchbar"]) return SGSodaSurfaceSearch;
@@ -46,6 +52,8 @@ NSString *SGSodaSurfaceName(SGSodaSurface surface) {
         case SGSodaSurfacePlayback: return @"playback";
         case SGSodaSurfaceSettings: return @"settings";
         case SGSodaSurfaceButton: return @"button";
+        case SGSodaSurfacePageBar: return @"pagebar";
+        case SGSodaSurfaceProfile: return @"profile";
         default: return @"unknown";
     }
 }
