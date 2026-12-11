@@ -16,6 +16,8 @@
 static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
 static char sgStatusKey;
 static NSString *sgLastStatus = @"等待底栏加载";
+static BOOL sgIsESTabBar(UIView *view);
+static BOOL sgVisibleIn(UIView *v, UIView *root);
 static BOOL sgStatus(UIView *bar, NSString *reason) {
     if (![objc_getAssociatedObject(bar,&sgStatusKey) isEqual:reason])
         objc_setAssociatedObject(bar,&sgStatusKey,reason,OBJC_ASSOCIATION_COPY_NONATOMIC);
