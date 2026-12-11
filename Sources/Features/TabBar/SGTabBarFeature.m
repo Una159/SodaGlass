@@ -306,3 +306,43 @@ BOOL SGTabBarFeatureLayoutProxyBar(UITabBar *proxyBar, UITabBar *hostBar) {
     }
     return changed;
 }
+
+NSArray<UITabBarItem *> *SGTabBarFeatureBuildProxyItems(SGNativeTabBarSnapshot *snapshot,
+                                                        UITabBar *hostBar,
+                                                        NSArray<NSNumber *> *visibleIndices) {
+    if (!SGTabBarFeatureSnapshotIsCurrent(snapshot,hostBar) || !visibleIndices) return nil;
+    NSArray<NSString *> *fallback=@[@"square.grid.2x2",@"waveform",@"music.note",@"gift",@"person.crop.circle"];
+    NSArray<NSString *> *labels=@[@"发现",@"听抖音",@"音乐",@"福利",@"我的"];
+    NSMutableArray<UITabBarItem *> *items=[NSMutableArray arrayWithCapacity:visibleIndices.count];
+    for (NSNumber *number in visibleIndices) {
+        NSUInteger index=number.unsignedIntegerValue;
+        if (index >= fallback.count) return nil;
+        UITabBarItem *source=SGTabBarFeatureItemAtIndex(snapshot,hostBar,index);
+        if (!source) return nil;
+        UIImage *image=source.image ?: [UIImage systemImageNamed:fallback[index]];
+        UITabBarItem *item=[[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[index]
+                                                       image:image
+                                               selectedImage:source.selectedImage ?: image];
+        item.tag=index;
+        item.badgeValue=source.badgeValue;
+        item.enabled=source.enabled;
+        [items addObject:item];
+    }
+    return items;
+}
+
+void SGTabBarFeatureSyncProxyItems(UITabBar *proxyBar,
+                                   SGNativeTabBarSnapshot *snapshot,
+                                   UITabBar *hostBar) {
+    if (!proxyBar || !SGTabBarFeatureSnapshotIsCurrent(snapshot,hostBar)) return;
+    for (UITabBarItem *item in proxyBar.items) {
+        NSUInteger index=(NSUInteger)item.tag;
+        UITabBarItem *source=SGTabBarFeatureItemAtIndex(snapshot,hostBar,index);
+        if (!source) continue;
+        if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
+        if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
+        if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
+        if (!((item.badgeValue==source.badgeValue)||[item.badgeValue isEqual:source.badgeValue])) item.badgeValue=source.badgeValue;
+        if (item.enabled != source.enabled) item.enabled=source.enabled;
+    }
+}
