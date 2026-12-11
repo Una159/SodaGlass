@@ -562,7 +562,9 @@ static void sgApplyESTabBar(UIView *bar) {
         }
         BOOL exact = NO;
         if (glass && (transparentTab || floatingGlass)) {
-            exact = SGTabBarFeatureApplyExactBackdrop((UITabBar *)bar,glass,@"22.0.0");
+            // Exact backdrop ownership is defined only for the verified ESTabBar host.
+            // Non-UITabBar compatibility hosts retain their existing generic fallback.
+            if (native) exact = SGTabBarFeatureApplyExactBackdrop((UITabBar *)bar,glass,@"22.0.0");
             if (!exact) sgSuppressBackdrops(bar, bar, glass);
         } else if (transparentTab) {
             sgSuppressBackdrops(bar, bar, nil);
