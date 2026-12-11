@@ -28,7 +28,7 @@ jobs:
           find .theos -type f -name SodaGlass.dylib -exec cp {} dist/ \;
           test -s dist/SodaGlass.dylib
           file dist/SodaGlass.dylib
-          xcrun lipo -archs dist/SodaGlass.dylib | tr ' ' '\\n' | grep -qx arm64
+          xcrun lipo -archs dist/SodaGlass.dylib | grep -Eq '(^| )arm64( |$)'
           otool -L dist/SodaGlass.dylib
           for f in dist/*.deb; do
             dpkg-deb -I "$f"
