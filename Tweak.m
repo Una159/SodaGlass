@@ -995,6 +995,7 @@ static UIViewController *sgPresenter(UIWindow *w) {
 - (void)changed:(UISwitch *)sender {
     NSString *key=nil;
     if(sender.tag<3) key=@[@"SodaGlass.enabled",@"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy"][sender.tag];
+    else if(sender.tag==99) key=@"SodaGlass.modulesEnabled";
     else if(sender.tag>=100 && sender.tag<100+SGThemeKeys().count) key=[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[sender.tag-100]];
     else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
     else if(sender.tag>=400 && sender.tag<405){ NSUInteger i=sender.tag-400; if(sender.on && sgVisibleTabIndices().count<=1){ sender.on=NO; return; } key=sgHideTabKey(i); }
@@ -1016,7 +1017,7 @@ static UIViewController *sgPresenter(UIWindow *w) {
         cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
         UISwitch *sw=[UISwitch new];
         if(i<2){ sw.tag=i+1; NSString *key=i==0?@"SodaGlass.tabTransparent":@"SodaGlass.experimentalProxy"; sw.on=sgOption(key,i==0); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
-        else { sw.tag=100; sw.on=sgOption([@"SodaGlass.module." stringByAppendingString:SGThemeKeys().firstObject],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
+        else { sw.tag=99; sw.on=sgOption(@"SodaGlass.modulesEnabled",YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
         cell.accessoryView=sw;
     } else if(path.section==1){
         cell=[self baseCell:SGThemeTitles()[path.row] detail:@"跟随当前页面自动识别并应用" symbol:@"square.3.layers.3d"]; UISwitch *sw=[UISwitch new]; sw.tag=100+path.row; sw.on=sgOption([@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
@@ -1040,7 +1041,7 @@ static UIViewController *sgPresenter(UIWindow *w) {
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
     } else if(path.section==5 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
-    else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
+    else if(path.section==6 && path.row==0){ for(NSString *key in @[@"enabled",@"modulesEnabled",@"native",@"experimentalProxy",@"tabTransparent",@"mini",@"inset",@"lift",@"radius",@"alpha",@"studioStyle",@"hide.bottom",@"hide.coin",@"hide.duration",@"hide.tab.0",@"hide.tab.1",@"hide.tab.2",@"hide.tab.3",@"hide.tab.4"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]]; SGThemeReset(); if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [tableView reloadData]; }
 }
 @end
 @interface SGDebug : NSObject
