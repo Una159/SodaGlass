@@ -20,6 +20,7 @@ static UIView *SGGlassForHost(UIView *host, SGPlaybackHostRole role) {
 
 static void SGRemoveGlass(UIView *host) {
     SGPlaybackContentRestore(host);
+    SGPlaybackGlassRestoreHost(host);
     UIView *glass=objc_getAssociatedObject(host,&SGPlaybackGlassKey);
     [glass removeFromSuperview];
     objc_setAssociatedObject(host,&SGPlaybackGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
