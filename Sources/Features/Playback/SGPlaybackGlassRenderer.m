@@ -4,7 +4,17 @@
 #import <objc/message.h>
 
 static char SGGlassBackendKey;
-static NSUInteger SGNativeCreated, SGMaterialCreated, SGUpdates, SGAnimatedUpdates, SGAccessibilityFallbacks;
+static char SGGlassHostStateKey;
+static NSUInteger SGNativeCreated, SGMaterialCreated, SGUpdates, SGAnimatedUpdates, SGAccessibilityFallbacks, SGHostRestores;
+
+@interface SGPlaybackGlassHostState : NSObject
+@property(nonatomic,strong) id shadowColor;
+@property(nonatomic,assign) float shadowOpacity;
+@property(nonatomic,assign) CGFloat shadowRadius;
+@property(nonatomic,assign) CGSize shadowOffset;
+@property(nonatomic,assign) CGFloat cornerRadius;
+@end
+@implementation SGPlaybackGlassHostState @end
 
 static UIVisualEffect *SGNativeGlassEffect(void) {
     Class cls=NSClassFromString(@"UIGlassEffect");
@@ -35,7 +45,27 @@ SGPlaybackGlassBackend SGPlaybackGlassBackendForView(UIView *glass) {
     return [objc_getAssociatedObject(glass,&SGGlassBackendKey) unsignedIntegerValue];
 }
 
+static void SGCaptureHostState(UIView *host) {
+    if (objc_getAssociatedObject(host,&SGGlassHostStateKey)) return;
+    SGPlaybackGlassHostState *s=[SGPlaybackGlassHostState new];
+    s.shadowColor=host.layer.shadowColor?(__bridge id)host.layer.shadowColor:nil;
+    s.shadowOpacity=host.layer.shadowOpacity; s.shadowRadius=host.layer.shadowRadius;
+    s.shadowOffset=host.layer.shadowOffset; s.cornerRadius=host.layer.cornerRadius;
+    objc_setAssociatedObject(host,&SGGlassHostStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+void SGPlaybackGlassRestoreHost(UIView *host) {
+    SGPlaybackGlassHostState *s=objc_getAssociatedObject(host,&SGGlassHostStateKey);
+    if (!s) return;
+    host.layer.shadowColor=s.shadowColor?(__bridge CGColorRef)s.shadowColor:NULL;
+    host.layer.shadowOpacity=s.shadowOpacity; host.layer.shadowRadius=s.shadowRadius;
+    host.layer.shadowOffset=s.shadowOffset; host.layer.cornerRadius=s.cornerRadius;
+    objc_setAssociatedObject(host,&SGGlassHostStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGHostRestores++;
+}
+
 static void SGApplyVisualParameters(UIView *glass, UIView *host, SGPlaybackHostRole role) {
+    SGCaptureHostState(host);
     CGFloat h=CGRectGetHeight(host.bounds);
     CGFloat radius=role==SGPlaybackHostRoleCompact?MIN(24.0,h*0.5):MIN(32.0,h*0.12);
     glass.layer.cornerRadius=MAX(12.0,radius);
@@ -73,9 +103,9 @@ void SGPlaybackGlassUpdate(UIView *glass, UIView *host, SGPlaybackHostRole role)
 }
 
 NSString *SGPlaybackGlassRendererReport(void) {
-    return [NSString stringWithFormat:@"playbackGlass nativeCreated=%lu materialCreated=%lu updates=%lu animated=%lu accessibilityFallbacks=%lu nativeAPI=%@ reduceMotion=%@ reduceTransparency=%@",
+    return [NSString stringWithFormat:@"playbackGlass nativeCreated=%lu materialCreated=%lu updates=%lu animated=%lu accessibilityFallbacks=%lu hostRestores=%lu nativeAPI=%@ reduceMotion=%@ reduceTransparency=%@",
         (unsigned long)SGNativeCreated,(unsigned long)SGMaterialCreated,(unsigned long)SGUpdates,
-        (unsigned long)SGAnimatedUpdates,(unsigned long)SGAccessibilityFallbacks,
+        (unsigned long)SGAnimatedUpdates,(unsigned long)SGAccessibilityFallbacks,(unsigned long)SGHostRestores,
         NSClassFromString(@"UIGlassEffect")?@"available":@"fallback",
         UIAccessibilityIsReduceMotionEnabled()?@"yes":@"no",
         UIAccessibilityIsReduceTransparencyEnabled()?@"yes":@"no"];
