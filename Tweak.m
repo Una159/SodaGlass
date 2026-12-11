@@ -48,7 +48,9 @@ static NSMapTable *sgViewMap(UIView *bar, const void *key) {
 static void sgClearColor(UIView *bar, UIView *view) {
     UIColor *color = view.backgroundColor;
     if (!color || CGColorGetAlpha(color.CGColor) < 0.01) return;
-    [sgViewMap(bar, &sgBackdropColors) setObject:color forKey:view];
+    NSMapTable *saved=sgViewMap(bar,&sgBackdropColors);
+    // Repeated passes must not overwrite the first host-owned color snapshot.
+    if (![saved objectForKey:view]) [saved setObject:color forKey:view];
     view.backgroundColor = UIColor.clearColor;
 }
 static void sgRestoreBackdrops(UIView *bar) {
