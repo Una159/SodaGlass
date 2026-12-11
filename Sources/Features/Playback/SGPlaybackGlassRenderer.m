@@ -13,6 +13,7 @@ static NSUInteger SGNativeCreated, SGMaterialCreated, SGUpdates, SGAnimatedUpdat
 @property(nonatomic,assign) CGFloat shadowRadius;
 @property(nonatomic,assign) CGSize shadowOffset;
 @property(nonatomic,assign) CGFloat cornerRadius;
+@property(nonatomic,copy) NSString *cornerCurve;
 @end
 @implementation SGPlaybackGlassHostState @end
 
@@ -51,6 +52,7 @@ static void SGCaptureHostState(UIView *host) {
     s.shadowColor=host.layer.shadowColor?(__bridge id)host.layer.shadowColor:nil;
     s.shadowOpacity=host.layer.shadowOpacity; s.shadowRadius=host.layer.shadowRadius;
     s.shadowOffset=host.layer.shadowOffset; s.cornerRadius=host.layer.cornerRadius;
+    if (@available(iOS 13.0, *)) s.cornerCurve=host.layer.cornerCurve;
     objc_setAssociatedObject(host,&SGGlassHostStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -60,6 +62,7 @@ void SGPlaybackGlassRestoreHost(UIView *host) {
     host.layer.shadowColor=s.shadowColor?(__bridge CGColorRef)s.shadowColor:NULL;
     host.layer.shadowOpacity=s.shadowOpacity; host.layer.shadowRadius=s.shadowRadius;
     host.layer.shadowOffset=s.shadowOffset; host.layer.cornerRadius=s.cornerRadius;
+    if (@available(iOS 13.0, *)) host.layer.cornerCurve=s.cornerCurve ?: kCACornerCurveCircular;
     objc_setAssociatedObject(host,&SGGlassHostStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGHostRestores++;
 }

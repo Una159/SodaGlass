@@ -8,14 +8,14 @@ void SGChromePolicyRefresh(UIWindow *window) {
     SGChromeCoordinatorRefresh(window);
     SGChromeGeometry g=SGChromeCoordinatorGeometry();
     CGFloat scale=UIAccessibilityIsBoldTextEnabled()?1.08:1.0;
-    CGFloat minGap=(UIAccessibilityIsReduceMotionEnabled()?10.0:12.0)*scale;
+    CGFloat minGap=12.0*scale;
     SGLastRecommendedGap=minGap;
     SGLastLift=0;
     switch (g.mode) {
         case SGChromeCoordinationModeCompactPlayer:
             if (g.tabTop>0 && g.playerBottom>0) {
                 if (g.gap>=minGap) SGCompactReady++;
-                else { SGDeferred++; SGLastLift=minGap-g.gap; }
+                else { SGDeferred++; SGLastLift=MIN(36.0,MAX(0.0,minGap-g.gap)); }
             } else SGDeferred++;
             break;
         case SGChromeCoordinationModeFullPlayer: SGFullReady++; break;

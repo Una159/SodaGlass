@@ -4,6 +4,8 @@
 @interface SGPlaybackContentState : NSObject
 @property(nonatomic,strong) NSMapTable<UIView *,NSValue *> *frames;
 @property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *radii;
+@property(nonatomic,strong) NSMapTable<UIView *,NSString *> *cornerCurves;
+@property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *clips;
 @end
 @implementation SGPlaybackContentState @end
 
@@ -31,6 +33,8 @@ static SGPlaybackContentState *SGState(UIView *host) {
         s=[SGPlaybackContentState new];
         s.frames=[NSMapTable weakToStrongObjectsMapTable];
         s.radii=[NSMapTable weakToStrongObjectsMapTable];
+        s.cornerCurves=[NSMapTable weakToStrongObjectsMapTable];
+        s.clips=[NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(host,&SGContentStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGContentHosts++;
     }
@@ -45,6 +49,8 @@ void SGPlaybackContentAdapt(UIView *host, SGPlaybackHostRole role) {
     for (UIView *v in views) {
         if (![s.frames objectForKey:v]) [s.frames setObject:[NSValue valueWithCGRect:v.frame] forKey:v];
         if (![s.radii objectForKey:v]) [s.radii setObject:@(v.layer.cornerRadius) forKey:v];
+        if (![s.cornerCurves objectForKey:v] && @available(iOS 13.0, *)) [s.cornerCurves setObject:v.layer.cornerCurve ?: kCACornerCurveCircular forKey:v];
+        if (![s.clips objectForKey:v]) [s.clips setObject:@(v.clipsToBounds) forKey:v];
         // Preserve Auto Layout ownership: never rewrite constrained frames. Only normalize safe visual details.
         if ([v isKindOfClass:UIImageView.class]) {
             CGFloat side=MIN(CGRectGetWidth(v.bounds),CGRectGetHeight(v.bounds));
@@ -73,8 +79,11 @@ void SGPlaybackContentRestore(UIView *host) {
     if (!s) return;
     for (UIView *v in s.frames.keyEnumerator.allObjects) {
         NSValue *f=[s.frames objectForKey:v]; NSNumber *r=[s.radii objectForKey:v];
+        NSString *curve=[s.cornerCurves objectForKey:v]; NSNumber *clips=[s.clips objectForKey:v];
         if (v.superview && v.translatesAutoresizingMaskIntoConstraints && f) v.frame=f.CGRectValue;
         if (r) v.layer.cornerRadius=r.doubleValue;
+        if (curve && @available(iOS 13.0, *)) v.layer.cornerCurve=curve;
+        if (clips) v.clipsToBounds=clips.boolValue;
     }
     objc_setAssociatedObject(host,&SGContentStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGContentRestores++;
