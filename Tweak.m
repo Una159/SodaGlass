@@ -572,7 +572,6 @@ static void sgApplyESTabBar(UIView *bar) {
             SGTabBarFeatureRestoreConfirmedBackdrops(bar);
         sgRestoreBackdrops(bar);
         }
-        if (glass) glass.hidden = !floatingGlass;
         // Suppress the verified group backdrop only while a material mode owns it.
         // With both modes disabled, preserve the host's restored background.
         if (transparentTab || floatingGlass) {
@@ -585,7 +584,7 @@ static void sgApplyESTabBar(UIView *bar) {
                 break;
             }
         }
-        if (glass) glass.hidden = !floatingGlass;
+        SGTabBarFeatureSetSharedGlassVisible(glass,floatingGlass);
         if (glass && floatingGlass && !exact && bar.subviews.firstObject != glass) [bar sendSubviewToBack:glass];
         // With all five tabs visible, keep the verified ESTabBarItemContainer controls themselves.
         // A proxy is needed only when hiding/reflowing tabs.
