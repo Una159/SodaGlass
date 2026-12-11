@@ -43,4 +43,10 @@ FOUNDATION_EXPORT BOOL SGTabBarFeaturePlaceGlassBelowAnchor(UIView *hostView,
                                                             UIVisualEffectView *glass,
                                                             UIView *anchor);
 
+FOUNDATION_EXPORT void SGTabBarFeatureSuppressConfirmedBackdrops(UIView *hostView,
+                                                                 UIView *contentView,
+                                                                 UIVisualEffectView *glass,
+                                                                 NSArray<UIView *> *backdrops);
+FOUNDATION_EXPORT void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView);
+
 NS_ASSUME_NONNULL_END
