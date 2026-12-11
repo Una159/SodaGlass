@@ -25,7 +25,9 @@ NSArray<UIControl *> *SGTabBarFeatureControls(SGNativeTabBarSnapshot *snapshot, 
 
 NSUInteger SGTabBarFeatureSelectedIndex(SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar) {
     if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar)) return NSNotFound;
-    return snapshot.selectedIndex;
+    // The tab controls can stay identical while the selected item changes.
+    // Read live selection instead of returning the snapshot's earlier index.
+    return SGNativeTabBarSelectedIndex(hostBar);
 }
 
 static char SGTabBarItemGlassKey;
