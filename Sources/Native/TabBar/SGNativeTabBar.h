@@ -4,6 +4,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^SGNativeTabBarLayoutHandler)(UIView *tabBar);
 
+@interface SGNativeTabBarSnapshot : NSObject
+@property(nonatomic,copy,readonly) NSArray<UIControl *> *controls;
+@property(nonatomic,copy,readonly) NSArray<UITabBarItem *> *items;
+@property(nonatomic,readonly) NSUInteger selectedIndex;
+@end
+
 FOUNDATION_EXPORT BOOL SGNativeTabBarIsHost(UIView *view);
 FOUNDATION_EXPORT Class _Nullable SGNativeTabBarHostClass(void);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarObjectField(UIView *tabBar,
@@ -12,6 +18,7 @@ FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarObjectField(UIView *tabBar,
                                                                NSString *targetVersion);
 FOUNDATION_EXPORT NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar);
 FOUNDATION_EXPORT NSUInteger SGNativeTabBarSelectedIndex(UITabBar *tabBar);
+FOUNDATION_EXPORT SGNativeTabBarSnapshot * _Nullable SGNativeTabBarSnapshotForBar(UITabBar *tabBar);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarContentAnchor(UIView *tabBar, UIView *contentView);
 FOUNDATION_EXPORT NSArray<UIView *> *SGNativeTabBarDecorativeBackdrops(UIView *tabBar,
