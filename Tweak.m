@@ -222,8 +222,10 @@ static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
 }
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) {
-        // All original items are visible; an earlier proxy must not remain mounted.
+        // Disabling the proxy also cancels a pending failure cooldown.
+        // Re-enabling it later must start from a clean state.
         sgRestoreProxy(bar);
+        SGTabBarFeatureClearProxyRetry(bar);
         return sgStatus(bar,@"原生底栏代理未需要");
     }
     if (SGTabBarFeatureProxyRetryPending(bar)) return NO;
