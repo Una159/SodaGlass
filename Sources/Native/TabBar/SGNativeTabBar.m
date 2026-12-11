@@ -79,6 +79,28 @@ UIView *SGNativeTabBarContentAnchor(UIView *tabBar, UIView *contentView) {
     return anchor;
 }
 
+
+NSArray<UIView *> *SGNativeTabBarDecorativeBackdrops(UIView *tabBar, NSString *targetVersion) {
+    NSDictionary<NSString *,UIView *> *confirmed=SGNativeTabBarConfirmedViews(tabBar,targetVersion);
+    UIView *content=confirmed[@"contentView"];
+    if (!content) return @[];
+
+    NSMutableOrderedSet<UIView *> *result=[NSMutableOrderedSet orderedSet];
+    for (NSString *key in @[@"backgroundView",@"backgroundImageView",@"backgroundEffectView",@"shadowImageView"]) {
+        UIView *view=confirmed[key];
+        if (view && view != content && ![content isDescendantOfView:view] && ![view isKindOfClass:UIControl.class])
+            [result addObject:view];
+    }
+    for (UIView *child in tabBar.subviews) {
+        NSString *name=NSStringFromClass(child.class);
+        if ([child isKindOfClass:UIVisualEffectView.class] ||
+            [name isEqualToString:@"_UIBarBackground"] ||
+            [name isEqualToString:@"_UITabBarBackgroundView"])
+            [result addObject:child];
+    }
+    return result.array;
+}
+
 static BOOL SGIsHostItemContainer(UIView *view) {
     if (![view isKindOfClass:UIControl.class]) return NO;
     NSString *name=NSStringFromClass(view.class);
