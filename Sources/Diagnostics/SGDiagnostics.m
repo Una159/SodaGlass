@@ -74,7 +74,7 @@ NSString *SGDiagnosticsRuntimeSnapshot(UIWindow *window) {
     // This keeps playback/search/navigation evidence ahead of generic cells when
     // the unified report later trims a page for clipboard size.
     for(NSUInteger pass=0;pass<4;pass++) for(UIView *view in nodes){
-        NSString *name=NSStringFromClass(view.class), *lower=name.lowercaseString;
+        NSString *name=NSStringFromClass(view.class);
         BOOL root=SGDiagRoot(name), indexed=SGDiagnosticsIsBinaryIndexedView(view);
         BOOL priority=!indexed&&!root&&SGDiagPriorityName(name);
         BOOL wanted=(pass==0?indexed:(pass==1?root:(pass==2?priority:(!indexed&&!root&&!priority))));
