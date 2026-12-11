@@ -14,10 +14,10 @@
 - Diagnostics 第一阶段重构已通过 GitHub Actions Build #83；二进制索引迁移已通过 Build #86。
 - 运行时组件扫描、节点/路径/控件状态与诊断快照已完成模块迁移，并通过 GitHub Actions Build #91。
 - 已彻底移除旧 Deep Picker、点选报告、候选点扫描及 Reports 遗留路径；正式诊断入口统一保留在设置中心，并通过 GitHub Actions Build #93。
+- 新增 `SodaGlass.modulesEnabled` 真正的页面组件全局开关，并保留各页面模块独立开关；已通过 GitHub Actions Build #96。
 
 ### 进行中
 - 将 `SGSettingsController` 从 `Tweak.m` 迁入独立 Settings 模块。
-- 修正“页面组件适配”为真正的全局模块开关，同时保留各页面独立开关。
 - 后续拆分 ESTabBar / Native hooks，继续以汽水音乐 22.0.0 解密二进制确认的原始组件为依据。
 
 ### 验证状态
