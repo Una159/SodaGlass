@@ -634,6 +634,12 @@ static void sgApplyESTabBar(UIView *bar) {
         // With all five tabs visible, keep the verified ESTabBarItemContainer controls themselves.
         // A proxy is needed only when hiding/reflowing tabs.
         BOOL needsProxy = sgVisibleTabIndices().count < 5;
+        if (native && !needsProxy) {
+            // The normal five-tab path bypasses sgApplyNativeProxy entirely.
+            // Cancel any old cooldown/recovery callback when proxy reflow is no longer needed.
+            SGTabBarFeatureClearProxyRetry((UITabBar *)bar);
+            objc_setAssociatedObject(bar,&sgProxyRetryToken,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         // Final visual rule from the full Soda UI reference set:
         // one floating glass capsule + the five original ESTabBarItemContainer controls + selected-item lens.
         SGTabBarFeatureDecorateItemControls((UITabBar *)bar, NO, nil);
