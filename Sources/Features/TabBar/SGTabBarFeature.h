@@ -21,4 +21,8 @@ FOUNDATION_EXPORT void SGTabBarFeatureDecorateItemControls(UITabBar *hostBar,
                                                            BOOL enabled,
                                                            UIVisualEffect * _Nullable effect);
 
+FOUNDATION_EXPORT void SGTabBarFeatureUpdateSelectionLens(UITabBar *hostBar,
+                                                          UIVisualEffectView *glass,
+                                                          BOOL enabled);
+
 NS_ASSUME_NONNULL_END
