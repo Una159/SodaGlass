@@ -170,3 +170,33 @@ BOOL SGTabBarFeaturePlaceGlassBelowAnchor(UIView *hostView,
     }
     return YES;
 }
+
+static char SGTabBarConfirmedBackdropHiddenKey;
+
+void SGTabBarFeatureSuppressConfirmedBackdrops(UIView *hostView,
+                                               UIView *contentView,
+                                               UIVisualEffectView *glass,
+                                               NSArray<UIView *> *backdrops) {
+    if (!hostView || !contentView) return;
+    NSMapTable<UIView *,NSNumber *> *saved=objc_getAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey);
+    if (!saved) {
+        saved=[NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey,saved,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    for (UIView *view in backdrops) {
+        if (!view || view == glass || view == contentView ||
+            [contentView isDescendantOfView:view] ||
+            [view isKindOfClass:UIControl.class] || view.hidden) continue;
+        [saved setObject:@(view.hidden) forKey:view];
+        view.hidden=YES;
+    }
+}
+
+void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView) {
+    NSMapTable<UIView *,NSNumber *> *saved=objc_getAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey);
+    for (UIView *view in saved.keyEnumerator) {
+        NSNumber *hidden=[saved objectForKey:view];
+        if (hidden && view.hidden) view.hidden=hidden.boolValue;
+    }
+    objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
