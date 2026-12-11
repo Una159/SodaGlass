@@ -1,0 +1,15 @@
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef void (^SGNativeTabBarLayoutHandler)(UIView *tabBar);
+
+FOUNDATION_EXPORT BOOL SGNativeTabBarIsHost(UIView *view);
+FOUNDATION_EXPORT Class _Nullable SGNativeTabBarHostClass(void);
+FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarObjectField(UIView *tabBar,
+                                                               const char *name,
+                                                               Class expectedClass,
+                                                               NSString *targetVersion);
+FOUNDATION_EXPORT void SGNativeTabBarInstall(SGNativeTabBarLayoutHandler layoutHandler);
+
+NS_ASSUME_NONNULL_END
