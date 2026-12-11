@@ -4,7 +4,7 @@
 #import <objc/message.h>
 
 static char SGGlassBackendKey;
-static NSUInteger SGNativeCreated, SGMaterialCreated, SGUpdates;
+static NSUInteger SGNativeCreated, SGMaterialCreated, SGUpdates, SGAnimatedUpdates, SGAccessibilityFallbacks;
 
 static UIVisualEffect *SGNativeGlassEffect(void) {
     Class cls=NSClassFromString(@"UIGlassEffect");
@@ -34,28 +34,49 @@ SGPlaybackGlassBackend SGPlaybackGlassBackendForView(UIView *glass) {
     return [objc_getAssociatedObject(glass,&SGGlassBackendKey) unsignedIntegerValue];
 }
 
-void SGPlaybackGlassUpdate(UIView *glass, UIView *host, SGPlaybackHostRole role) {
-    if (!glass || !host) return;
-    SGUpdates++;
-    glass.frame=host.bounds;
-    glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+static void SGApplyVisualParameters(UIView *glass, UIView *host, SGPlaybackHostRole role) {
     CGFloat h=CGRectGetHeight(host.bounds);
     CGFloat radius=role==SGPlaybackHostRoleCompact?MIN(24.0,h*0.5):MIN(32.0,h*0.12);
     glass.layer.cornerRadius=MAX(12.0,radius);
     glass.clipsToBounds=YES;
     BOOL dark=host.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
-    glass.layer.borderWidth=0.5;
-    glass.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:dark?0.16:0.30].CGColor;
-    // Shadow belongs to host so clipping the glass never clips the elevation.
+    BOOL reduceTransparency=UIAccessibilityIsReduceTransparencyEnabled();
+    glass.layer.borderWidth=reduceTransparency?0.75:0.5;
+    glass.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:reduceTransparency?(dark?0.24:0.42):(dark?0.16:0.30)].CGColor;
+    if (reduceTransparency) {
+        SGAccessibilityFallbacks++;
+        glass.backgroundColor=[UIColor.systemBackgroundColor colorWithAlphaComponent:0.88];
+    } else glass.backgroundColor=UIColor.clearColor;
     host.layer.cornerCurve=kCACornerCurveContinuous;
     host.layer.shadowColor=UIColor.blackColor.CGColor;
-    host.layer.shadowOpacity=role==SGPlaybackHostRoleCompact?(dark?0.28:0.14):(dark?0.18:0.10);
+    host.layer.shadowOpacity=reduceTransparency?0:(role==SGPlaybackHostRoleCompact?(dark?0.28:0.14):(dark?0.18:0.10));
     host.layer.shadowRadius=role==SGPlaybackHostRoleCompact?14.0:20.0;
     host.layer.shadowOffset=CGSizeMake(0,role==SGPlaybackHostRoleCompact?6.0:10.0);
 }
 
+void SGPlaybackGlassUpdateAnimated(UIView *glass, UIView *host, SGPlaybackHostRole role, BOOL animated) {
+    if (!glass || !host) return;
+    SGUpdates++;
+    glass.frame=host.bounds;
+    glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    BOOL allowAnimation=animated && !UIAccessibilityIsReduceMotionEnabled() && host.window;
+    if (!allowAnimation) { SGApplyVisualParameters(glass,host,role); return; }
+    SGAnimatedUpdates++;
+    [UIView animateWithDuration:0.32 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:^{
+        SGApplyVisualParameters(glass,host,role);
+    } completion:nil];
+}
+
+void SGPlaybackGlassUpdate(UIView *glass, UIView *host, SGPlaybackHostRole role) {
+    SGPlaybackGlassUpdateAnimated(glass,host,role,NO);
+}
+
 NSString *SGPlaybackGlassRendererReport(void) {
-    return [NSString stringWithFormat:@"playbackGlass nativeCreated=%lu materialCreated=%lu updates=%lu nativeAPI=%@",
+    return [NSString stringWithFormat:@"playbackGlass nativeCreated=%lu materialCreated=%lu updates=%lu animated=%lu accessibilityFallbacks=%lu nativeAPI=%@ reduceMotion=%@ reduceTransparency=%@",
         (unsigned long)SGNativeCreated,(unsigned long)SGMaterialCreated,(unsigned long)SGUpdates,
-        NSClassFromString(@"UIGlassEffect")?@"available":@"fallback"];
+        (unsigned long)SGAnimatedUpdates,(unsigned long)SGAccessibilityFallbacks,
+        NSClassFromString(@"UIGlassEffect")?@"available":@"fallback",
+        UIAccessibilityIsReduceMotionEnabled()?@"yes":@"no",
+        UIAccessibilityIsReduceTransparencyEnabled()?@"yes":@"no"];
+}
 }
