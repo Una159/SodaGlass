@@ -6,7 +6,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
 
-#define SG_VERSION @"1.0.23"
+#define SG_VERSION @"1.0.24"
 static BOOL sgOption(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
@@ -1035,13 +1035,13 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 }
 - (void)setupStudioHeader {
     CGFloat width=MAX(self.view.bounds.size.width, UIScreen.mainScreen.bounds.size.width);
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,184)];
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,204)];
     header.backgroundColor=UIColor.clearColor;
 
     UIVisualEffect *effect=SGThemeEffect();
     if(!effect) effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
     UIVisualEffectView *hero=[[UIVisualEffectView alloc] initWithEffect:effect];
-    hero.frame=CGRectMake(18,14,MAX(0,width-36),150);
+    hero.frame=CGRectMake(18,14,MAX(0,width-36),170);
     hero.layer.cornerRadius=30;
     hero.layer.cornerCurve=kCACornerCurveContinuous;
     hero.layer.masksToBounds=YES;
@@ -1054,20 +1054,20 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     [hero.contentView addSubview:sheen];
 
     UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(24,22,hero.bounds.size.width-48,38)];
-    title.text=@"SodaGlass Studio";
+    title.text=@"SodaGlass";
     title.textColor=UIColor.labelColor;
     title.font=[UIFont systemFontOfSize:28 weight:UIFontWeightBold];
     [hero.contentView addSubview:title];
 
     UILabel *sub=[[UILabel alloc] initWithFrame:CGRectMake(24,62,hero.bounds.size.width-48,44)];
-    sub.text=@"Liquid Glass · 汽水音乐 22.0.0\n外观、组件与规则控制中心";
+    sub.text=[NSString stringWithFormat:@"汽水音乐 %@ · iOS %@\nLiquid Glass 控制中心",NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]?:@"-",UIDevice.currentDevice.systemVersion];
     sub.numberOfLines=2;
     sub.textColor=UIColor.secondaryLabelColor;
     sub.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     [hero.contentView addSubview:sub];
 
     UILabel *badge=[[UILabel alloc] initWithFrame:CGRectMake(24,112,112,24)];
-    badge.text=@"  1.0.17  LIVE";
+    badge.text=[NSString stringWithFormat:@"  %@  %@",SG_VERSION,sgEnabled()?@"运行正常":@"已停用"];
     badge.textColor=UIColor.labelColor;
     badge.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightSemibold];
     badge.backgroundColor=[UIColor.tertiarySystemFillColor colorWithAlphaComponent:.55];
@@ -1076,19 +1076,33 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     badge.clipsToBounds=YES;
     [hero.contentView addSubview:badge];
 
+    UISwitch *master=[UISwitch new];
+    master.tag=0; master.on=sgEnabled();
+    [master addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+    master.frame=CGRectMake(hero.bounds.size.width-75,111,51,31);
+    master.autoresizingMask=UIViewAutoresizingFlexibleLeftMargin;
+    [hero.contentView addSubview:master];
+
+    UILabel *support=[[UILabel alloc] initWithFrame:CGRectMake(24,146,hero.bounds.size.width-48,18)];
+    support.text=@"发现 ✓   听视频 ✓   音乐 ○   福利 ○   我的 ✓   设置 ✓";
+    support.textColor=UIColor.secondaryLabelColor;
+    support.font=[UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    support.adjustsFontSizeToFitWidth=YES; support.minimumScaleFactor=.72;
+    [hero.contentView addSubview:support];
+
     [header addSubview:hero];
     self.tableView.tableHeaderView=header;
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) sgRefresh(self.hostWindow); SGThemeRefresh(); }]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?4:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"Studio",@"外观与页面组件",@"玻璃材质",@"底栏",@"隐藏与精简",@"规则与诊断",@"维护"][section]; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?3:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"快捷控制",@"页面组件",@"材质与动画",@"底栏",@"隐藏与精简",@"高级工具",@"关于与维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if(section==0) return @"动态氛围、原生玻璃、极简静态三种 Studio 外观可即时切换。";
+    if(section==0) return @"常用开关集中在这里；插件总开关位于顶部状态卡。";
     if(section==1) return @"按已识别的原生组件应用效果；未命中的模块不会强行修改页面。";
     if(section==3) return @"保留汽水原始 ESTabBar 事件链；隐藏后剩余标签自动居中，至少保留一个入口。";
     if(section==4) return @"只改变界面可见性，不删除数据。隐藏整个底栏后仍可双指长按打开 SodaGlass。";
-    if(section==5) return @"组件索引将二进制静态分析与真机目标对应；诊断仅采集界面结构。";
+    if(section==5) return @"开发诊断集中在高级工具，不影响普通使用。";
     return nil;
 }
 - (UITableViewCell *)baseCell:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
@@ -1126,12 +1140,13 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell=nil;
-    if(path.section==0 && path.row==0){
-        cell=[self baseCell:@"Studio 界面风格" detail:@"动态氛围 / 原生玻璃 / 极简静态" symbol:@"wand.and.stars"];
-        UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"动态",@"玻璃",@"静态"]]; seg.tag=210; seg.selectedSegmentIndex=MAX(0,MIN(2,[NSUserDefaults.standardUserDefaults integerForKey:@"SodaGlass.studioStyle"])); [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=seg;
-    } else if(path.section==0){
-        NSUInteger i=path.row-1; NSArray *titles=@[@"启用 SodaGlass",@"底栏透明化",@"悬浮液态玻璃"]; NSArray *details=@[@"插件总开关",@"保留原始布局并清理底色",@"悬浮材质容器，保留原始点击链"]; NSArray *symbols=@[@"sparkles",@"rectangle.bottomthird.inset.filled",@"drop.fill"];
-        cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]]; UISwitch *sw=[UISwitch new]; sw.tag=i; NSString *key=@[@"SodaGlass.enabled",@"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy"][i]; sw.on=sgOption(key,i!=2); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+    if(path.section==0){
+        NSUInteger i=path.row; NSArray *titles=@[@"底栏透明化",@"悬浮液态玻璃",@"页面组件适配"]; NSArray *details=@[@"清理原始底色并保留布局",@"整块原生玻璃 + 原始按钮 + 选中 Lens",@"按已确认组件规则应用效果"]; NSArray *symbols=@[@"rectangle.bottomthird.inset.filled",@"drop.fill",@"square.3.layers.3d"];
+        cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
+        UISwitch *sw=[UISwitch new];
+        if(i<2){ sw.tag=i+1; NSString *key=i==0?@"SodaGlass.tabTransparent":@"SodaGlass.experimentalProxy"; sw.on=sgOption(key,i==0); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
+        else { sw.tag=100; sw.on=sgOption([@"SodaGlass.module." stringByAppendingString:SGThemeKeys().firstObject],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
+        cell.accessoryView=sw;
     } else if(path.section==1){
         cell=[self baseCell:SGThemeTitles()[path.row] detail:@"跟随当前页面自动识别并应用" symbol:@"square.3.layers.3d"]; UISwitch *sw=[UISwitch new]; sw.tag=100+path.row; sw.on=sgOption([@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
     } else if(path.section==2){
@@ -1144,7 +1159,7 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     } else if(path.section==5){
         NSArray *titles=@[@"组件诊断日志",@"复制完整诊断日志"]; NSArray *details=@[@"查看二进制索引、运行时组件、层级、交互与适配状态",@"复制当前页面与已记录页面的组件诊断日志"]; NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"]; cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]]; cell.selectionStyle=UITableViewCellSelectionStyleDefault; if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     } else {
-        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.23 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
+        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.24 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
     }
     if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"]; if(!cell.selectionStyle) cell.selectionStyle=UITableViewCellSelectionStyleNone; return cell;
 }
