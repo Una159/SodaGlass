@@ -207,7 +207,11 @@ static BOOL sgVisibleIn(UIView *v, UIView *root) {
     return NO;
 }
 static BOOL sgProxyFail(UITabBar *bar, NSString *reason) {
-    return sgStatus(bar,SGTabBarFeatureRecordProxyFailure(bar,reason,4.0));
+    NSString *status=SGTabBarFeatureRecordProxyFailure(bar,reason,4.0);
+    // A failed presentation must never leave a touch-intercepting proxy mounted.
+    // Retry remains scheduled on the host; teardown restores original controls.
+    sgRestoreProxy(bar);
+    return sgStatus(bar,status);
 }
 static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
@@ -683,7 +687,7 @@ __attribute__((constructor)) static void sgInit(void) {
                 }
                 if (SGTabBarFeatureProxyIsActive(bar) && sgBarVisible(bar)) {
                     NSString *problem=SGTabBarFeatureProxyPresentationProblem(proxy,bar);
-                    if (problem) { sgProxyFail(bar,problem); sgRestoreProxy(bar); sgScheduleESTab(bar); }
+                    if (problem) { sgProxyFail(bar,problem); sgScheduleESTab(bar); }
                     else sgAlignProxyGlass(bar,proxy);
                 }
             }
