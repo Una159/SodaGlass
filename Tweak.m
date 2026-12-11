@@ -228,7 +228,6 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         SGTabBarFeatureClearProxyRetry(bar);
         return sgStatus(bar,@"原生底栏代理未需要");
     }
-    if (SGTabBarFeatureProxyRetryPending(bar)) return NO;
     UIView *parent=bar.superview;
     if (!parent || !sgVisibleIn(bar,bar.window)) {
         sgRestoreProxy(bar);
@@ -241,6 +240,11 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (![NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"]) {
         sgRestoreProxy(bar);
         return sgStatus(bar,@"未验证的宿主版本");
+    }
+    // Host teardown and compatibility changes take precedence over retry cooldown.
+    if (SGTabBarFeatureProxyRetryPending(bar)) {
+        if (SGTabBarFeatureProxyBar(bar)) sgRestoreProxy(bar);
+        return NO;
     }
     SGNativeTabBarSnapshot *snapshot=SGNativeTabBarSnapshotForBar(bar);
     if (!snapshot) return sgProxyFail(bar,@"宿主底栏结构未通过 5 项完整性校验");
