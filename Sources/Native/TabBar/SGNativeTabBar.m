@@ -55,6 +55,30 @@ NSDictionary<NSString *, UIView *> *SGNativeTabBarConfirmedViews(UIView *tabBar,
     return [views copy];
 }
 
+
+UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
+    if (!SGNativeTabBarIsHost(tabBar) || !descendant || ![descendant isDescendantOfView:tabBar]) return nil;
+    UIView *view=descendant;
+    while (view.superview && view.superview != tabBar) view=view.superview;
+    return view.superview == tabBar ? view : nil;
+}
+
+UIView *SGNativeTabBarContentAnchor(UIView *tabBar, UIView *contentView) {
+    UIView *anchor=SGNativeTabBarDirectChild(tabBar,contentView);
+    if (!anchor) return nil;
+    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(tabBar);
+    NSUInteger anchorIndex=[tabBar.subviews indexOfObjectIdenticalTo:anchor];
+    for (UIControl *control in controls) {
+        UIView *root=SGNativeTabBarDirectChild(tabBar,control);
+        NSUInteger index=[tabBar.subviews indexOfObjectIdenticalTo:root];
+        if (index != NSNotFound && (anchorIndex == NSNotFound || index < anchorIndex)) {
+            anchorIndex=index;
+            anchor=root;
+        }
+    }
+    return anchor;
+}
+
 static BOOL SGIsHostItemContainer(UIView *view) {
     if (![view isKindOfClass:UIControl.class]) return NO;
     NSString *name=NSStringFromClass(view.class);
