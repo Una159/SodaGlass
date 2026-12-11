@@ -538,8 +538,12 @@ static void sgApplyESTabBar(UIView *bar) {
         }
         BOOL transparentTab = sgOption(@"SodaGlass.tabTransparent",YES);
         BOOL floatingGlass = sgOption(@"SodaGlass.experimentalProxy",NO);
-        if (native) sgApplyUIKit((UITabBar *)bar, YES);
-        else sgCustom(bar);
+        if (native) {
+            if (transparentTab || floatingGlass) sgApplyUIKit((UITabBar *)bar, YES);
+            else sgRestore((UITabBar *)bar);
+        } else {
+            sgCustom(bar);
+        }
         UIVisualEffectView *glass = objc_getAssociatedObject(bar, &sgGlass);
         if (!glass && floatingGlass) {
             // Material creation may fail after an earlier successful layout.
