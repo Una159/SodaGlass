@@ -199,6 +199,13 @@ void SGTabBarFeatureRestoreConfirmedBackdrops(UIView *hostView) {
         if (hidden && view.hidden) view.hidden=hidden.boolValue;
     }
     objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    NSMapTable<UIView *,UIColor *> *colors=objc_getAssociatedObject(hostView,&SGTabBarConfirmedBackdropColorsKey);
+    for (UIView *view in colors.keyEnumerator) {
+        UIColor *color=[colors objectForKey:view];
+        if (color && [view.backgroundColor isEqual:UIColor.clearColor]) view.backgroundColor=color;
+    }
+    objc_setAssociatedObject(hostView,&SGTabBarConfirmedBackdropColorsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static char SGTabBarConfirmedBackdropColorsKey;
