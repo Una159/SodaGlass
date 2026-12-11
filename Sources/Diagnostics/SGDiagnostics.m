@@ -1,4 +1,5 @@
 #import "SGDiagnostics.h"
+#import "../Adapters/Soda22/SGSoda22Adapter.h"
 
 
 static NSSet<NSString *> *SGBinaryComponentNames(void) {
@@ -23,7 +24,9 @@ static NSSet<NSString *> *SGBinaryComponentNames(void) {
 }
 
 BOOL SGDiagnosticsIsBinaryIndexedView(UIView *view) {
-    return view && [SGBinaryComponentNames() containsObject:NSStringFromClass(view.class)];
+    if (!view) return NO;
+    NSString *name=NSStringFromClass(view.class);
+    return SGSodaIsConfirmedHostClass(name) || [SGBinaryComponentNames() containsObject:name];
 }
 
 NSString *SGDiagnosticsBinaryRole(UIView *view) {
@@ -53,20 +56,15 @@ static NSString *SGDiagApplied(UIView *view) { UIView *glass=gGlassProvider?gGla
 static NSString *SGDiagControl(UIView *view) { if(![view isKindOfClass:UIControl.class]) return @""; UIControl *control=(UIControl *)view; NSMutableArray *actions=[NSMutableArray array]; for(id target in control.allTargets) for(NSString *name in [control actionsForTarget:target forControlEvent:UIControlEventAllEvents]) if(![actions containsObject:name]) [actions addObject:name]; return [NSString stringWithFormat:@" control=1 enabled=%d selected=%d events=0x%lx actions=%@",control.enabled,control.selected,(unsigned long)control.allControlEvents,actions.count?[actions componentsJoinedByString:@","]:@"-"]; }
 static NSString *SGDiagNode(UIView *view, UIWindow *window) { UIColor *bg=view.backgroundColor; CGFloat alpha=bg?CGColorGetAlpha(bg.CGColor):0; CGRect r=[view convertRect:view.bounds toView:window]; return [NSString stringWithFormat:@"%@ %@ h=%d a=%.2f bg=%.2f opaque=%d clip=%d z=%.1f layerH=%d layerA=%.2f children=%lu%@ applied=%@",NSStringFromClass(view.class),NSStringFromCGRect(r),view.hidden,view.alpha,alpha,view.opaque,view.clipsToBounds,view.layer.zPosition,view.layer.hidden,view.layer.opacity,(unsigned long)view.subviews.count,SGDiagControl(view),SGDiagApplied(view)]; }
 static BOOL SGDiagRoot(NSString *name) { return [name isEqualToString:@"DanceUIParchment.PagingView"]||[name isEqualToString:@"BNUser.STUserFrameView"]||[name isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"]; }
-static BOOL SGDiagPriorityName(NSString *lower) {
-    return [lower containsString:@"search"] || [lower containsString:@"navigation"] ||
-        [lower containsString:@"navi"] || [lower containsString:@"play"] ||
-        [lower containsString:@"player"] || [lower containsString:@"lyric"] ||
-        [lower containsString:@"comment"] || [lower containsString:@"songtab"] ||
-        [lower containsString:@"menu"] || [lower containsString:@"card"] ||
-        [lower containsString:@"setting"] || [lower containsString:@"button"];
+static BOOL SGDiagPriorityName(NSString *name) {
+    return SGSodaIsPriorityDiagnosticClass(name);
 }
 static void SGDiagScan(UIView *view, UIWindow *window, NSMutableArray *nodes, NSMutableArray *tabs, NSUInteger depth, NSUInteger *budget) {
     if(!*budget||depth>40||!SGDiagVisible(view,window)||CGRectIsEmpty(CGRectIntersection([view convertRect:view.bounds toView:window],window.bounds))) return; --*budget;
     if(gTabProvider&&gTabProvider(view)){ if(tabs.count<4)[tabs addObject:view]; return; }
     if([view isKindOfClass:UITabBar.class]||[view isKindOfClass:UIVisualEffectView.class]) return;
     NSString *name=NSStringFromClass(view.class), *lower=name.lowercaseString; CGRect r=[view convertRect:view.bounds toView:window]; BOOL root=SGDiagRoot(name); BOOL top=r.size.width>=28&&r.size.height>=22&&r.size.height<=110&&CGRectGetMinY(r)>=40&&CGRectGetMaxY(r)<=280; BOOL named=[lower containsString:@"search"]||[lower containsString:@"pagebar"]||[lower containsString:@"navigation"]||[lower containsString:@"segment"]||[lower containsString:@"menu"]||[lower containsString:@"card"]||[lower containsString:@"player"]||[lower containsString:@"setting"]||[lower containsString:@"cell"]||[lower containsString:@"button"]||[lower containsString:@"control"]||[lower containsString:@"switch"]; BOOL indexed=SGDiagnosticsIsBinaryIndexedView(view); BOOL appClass=[name hasPrefix:@"BN"]||[name containsString:@"DanceUI"]||[name hasPrefix:@"STDiscovery"]||[name hasPrefix:@"STComment"]; BOOL interactive=[view isKindOfClass:UIControl.class]||view.gestureRecognizers.count>0||[lower containsString:@"hittest"];
-    if(indexed||root)[nodes insertObject:view atIndex:0]; else if(appClass&&(top||named||interactive)&&r.size.height>=20&&nodes.count<180)[nodes addObject:view]; for(UIView *child in view.subviews) SGDiagScan(child,window,nodes,tabs,depth+1,budget);
+    BOOL semantic=SGSodaIsPriorityDiagnosticClass(name); BOOL fallback=!appClass&&interactive&&r.size.width>=24&&r.size.height>=20&&r.size.height<=180&&![name hasPrefix:@"UI"]&&![name hasPrefix:@"_UI"]&&![name hasPrefix:@"NS"]; if(indexed||root)[nodes insertObject:view atIndex:0]; else if(((appClass&&(top||named||interactive))||semantic||fallback)&&r.size.height>=20&&nodes.count<180)[nodes addObject:view]; for(UIView *child in view.subviews) SGDiagScan(child,window,nodes,tabs,depth+1,budget);
 }
 NSString *SGDiagnosticsRuntimeSnapshot(UIWindow *window) {
     if(!window) return @"无窗口"; NSMutableArray *nodes=[NSMutableArray array], *tabs=[NSMutableArray array]; NSUInteger budget=6000; SGDiagScan(window,window,nodes,tabs,0,&budget); NSMutableString *out=[NSMutableString stringWithFormat:@"window=%@ candidates=%lu scanRemaining=%lu\\n",NSStringFromCGRect(window.bounds),(unsigned long)nodes.count,(unsigned long)budget];
@@ -78,7 +76,7 @@ NSString *SGDiagnosticsRuntimeSnapshot(UIWindow *window) {
     for(NSUInteger pass=0;pass<4;pass++) for(UIView *view in nodes){
         NSString *name=NSStringFromClass(view.class), *lower=name.lowercaseString;
         BOOL root=SGDiagRoot(name), indexed=SGDiagnosticsIsBinaryIndexedView(view);
-        BOOL priority=!indexed&&!root&&SGDiagPriorityName(lower);
+        BOOL priority=!indexed&&!root&&SGDiagPriorityName(name);
         BOOL wanted=(pass==0?indexed:(pass==1?root:(pass==2?priority:(!indexed&&!root&&!priority))));
         if(!wanted||shown>=48)continue;
         CGRect r=[view convertRect:view.bounds toView:window];
