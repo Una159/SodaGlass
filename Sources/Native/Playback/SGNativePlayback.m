@@ -1,6 +1,6 @@
 #import "SGNativePlayback.h"
 #import "../../Adapters/Soda22/SGSoda22Adapter.h"
-#import <objc/runtime.h>
+#import <objc/runtime.h>\n#import <objc/message.h>
 
 static NSHashTable<UIView *> *SGPlaybackHosts;
 static SGNativePlaybackHostHandler SGPlaybackHandler;
