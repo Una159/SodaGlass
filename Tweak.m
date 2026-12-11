@@ -318,29 +318,11 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         proxy.hostControls = controls;
         proxy.hostItems = hostItems;
-        NSMutableArray *items = [NSMutableArray array];
-        NSArray *fallback = @[@"square.grid.2x2", @"waveform", @"music.note", @"gift", @"person.crop.circle"];
-        NSArray *labels = @[@"发现", @"听抖音", @"音乐", @"福利", @"我的"];
-        for (NSNumber *index in visibleIndices) {
-            NSUInteger i=index.unsignedIntegerValue;
-            UITabBarItem *source = SGTabBarFeatureItemAtIndex(snapshot,bar,i);
-            UIImage *image = source.image ?: [UIImage systemImageNamed:fallback[i]];
-            UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:source.title.length ? source.title : labels[i]
-                                                            image:image selectedImage:source.selectedImage ?: image];
-            item.tag = i;
-            [items addObject:item];
-        }
+        NSArray<UITabBarItem *> *items=SGTabBarFeatureBuildProxyItems(snapshot,bar,visibleIndices);
+        if (!items) return sgStatus(bar,@"代理标签生成失败：宿主快照已变化");
         [proxy setItems:items animated:NO];
     }
-    for (UITabBarItem *item in proxy.items) {
-        NSUInteger i=(NSUInteger)item.tag;
-        UITabBarItem *source = SGTabBarFeatureItemAtIndex(snapshot,bar,i);
-        if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
-        if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
-        if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
-        if (!((item.badgeValue==source.badgeValue)||[item.badgeValue isEqual:source.badgeValue])) item.badgeValue=source.badgeValue;
-        if (item.enabled!=source.enabled) item.enabled=source.enabled;
-    }
+    SGTabBarFeatureSyncProxyItems(proxy,snapshot,bar);
     NSUInteger selected=SGNativeTabBarSelectedIndex(bar);
     UITabBarItem *selectedProxy=sgProxyItemForHost(proxy,selected);
     if (proxy.selectedItem!=selectedProxy) proxy.selectedItem=selectedProxy;
