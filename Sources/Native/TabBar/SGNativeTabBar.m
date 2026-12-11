@@ -102,6 +102,15 @@ UIControl *SGNativeTabBarControlAtIndex(SGNativeTabBarSnapshot *snapshot, UITabB
     return snapshot.controls[index];
 }
 
+
+UIControlEvents SGNativeTabBarForwardingEvent(UIControl *control) {
+    if (!control) return 0;
+    UIControlEvents events=control.allControlEvents;
+    if (events & UIControlEventTouchUpInside) return UIControlEventTouchUpInside;
+    if (events & UIControlEventPrimaryActionTriggered) return UIControlEventPrimaryActionTriggered;
+    return 0;
+}
+
 UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
     if (!SGNativeTabBarIsHost(tabBar) || !descendant || ![descendant isDescendantOfView:tabBar]) return nil;
     UIView *view=descendant;
