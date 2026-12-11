@@ -82,12 +82,17 @@ NSArray<SGPlaybackCandidate *> *SGPlaybackDiscoveryCandidates(void) {
 
 NSString *SGPlaybackDiscoveryReport(void) {
     NSMutableArray *rows=[NSMutableArray array];
+    NSMutableArray *promotable=[NSMutableArray array];
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
         [rows addObject:[NSString stringWithFormat:@"%@ role=%@ confidence=%lu samples=%lu h=%.0f..%.0f interactive=%@",
             c.className,SGNativePlaybackRoleName(c.suggestedRole),(unsigned long)c.confidence,
             (unsigned long)c.samples,c.minHeight,c.maxHeight,c.interactive?@"yes":@"no"]];
+        if ((c.suggestedRole==SGPlaybackHostRoleCompact || c.suggestedRole==SGPlaybackHostRoleFull) &&
+            c.confidence>=SGPlaybackCandidateConfidenceMedium && c.samples>=2)
+            [promotable addObject:[NSString stringWithFormat:@"%@ -> %@",c.className,SGNativePlaybackRoleName(c.suggestedRole)]];
         if (rows.count>=24) break;
     }
-    return [NSString stringWithFormat:@"===== PLAYBACK DISCOVERY =====\n%@\n说明：medium/low 仅为候选，不会自动 Hook；只有 Adapter 确认类进入 Native 层。\n",
-        rows.count?[rows componentsJoinedByString:@"\n"]:@"暂无候选"];
+    return [NSString stringWithFormat:@"===== PLAYBACK DISCOVERY =====\n%@\n回填候选=%@\n说明：回填候选仍需真机页面切换或二进制语义确认；Discovery 永不自动升级为 Hook。\n",
+        rows.count?[rows componentsJoinedByString:@"\n"]:@"暂无候选",
+        promotable.count?[promotable componentsJoinedByString:@", "]:@"暂无"];
 }
