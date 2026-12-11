@@ -412,7 +412,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     }
     for (UITabBarItem *item in proxy.items) {
         NSUInteger i=(NSUInteger)item.tag;
-        UITabBarItem *source = bar.items[i];
+        UITabBarItem *source = snapshot.items[i];
         if (source.title.length && ![item.title isEqual:source.title]) item.title=source.title;
         if (source.image && ![item.image isEqual:source.image]) item.image=source.image;
         if (source.selectedImage && ![item.selectedImage isEqual:source.selectedImage]) item.selectedImage=source.selectedImage;
