@@ -57,10 +57,32 @@ NSDictionary<NSString *, UIView *> *SGNativeTabBarConfirmedViews(UIView *tabBar,
 
 
 
+
+@interface SGNativeTabBarSnapshot ()
+@property(nonatomic,copy,readwrite) NSArray<UIControl *> *controls;
+@property(nonatomic,copy,readwrite) NSArray<UITabBarItem *> *items;
+@property(nonatomic,readwrite) NSUInteger selectedIndex;
+@end
+@implementation SGNativeTabBarSnapshot
+@end
+
 NSUInteger SGNativeTabBarSelectedIndex(UITabBar *tabBar) {
     if (!SGNativeTabBarIsHost(tabBar) || !tabBar.selectedItem) return NSNotFound;
     NSUInteger index=[tabBar.items indexOfObjectIdenticalTo:tabBar.selectedItem];
     return index < tabBar.items.count ? index : NSNotFound;
+}
+
+SGNativeTabBarSnapshot *SGNativeTabBarSnapshotForBar(UITabBar *tabBar) {
+    if (!SGNativeTabBarIsHost(tabBar) || tabBar.items.count != 5) return nil;
+    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(tabBar);
+    if (controls.count != 5) return nil;
+    NSUInteger selected=SGNativeTabBarSelectedIndex(tabBar);
+    if (selected >= 5) return nil;
+    SGNativeTabBarSnapshot *snapshot=[SGNativeTabBarSnapshot new];
+    snapshot.controls=controls;
+    snapshot.items=[tabBar.items copy];
+    snapshot.selectedIndex=selected;
+    return snapshot;
 }
 
 UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
