@@ -109,10 +109,6 @@ static NSArray<NSNumber *> *sgVisibleTabIndices(void) {
     if (indices.count<1) [indices addObject:@4];
     return indices;
 }
-static UITabBarItem *sgProxyItemForHost(SGNativeProxyBar *proxy,NSUInteger index) {
-    for (UITabBarItem *item in proxy.items) if ((NSUInteger)item.tag==index) return item;
-    return nil;
-}
 // Session-only counters; no text, touch coordinates or account data are exported.
 static NSUInteger sgTapSamples,sgTapHits,sgDelegateCalls,sgForwarded,sgSwitchAttempts,sgSwitchConfirmed,sgSwitchUnconfirmed;
 static IMP sgOriginalWindowEvent;
@@ -185,7 +181,7 @@ static NSString *sgInteractionReport(void) {
     }
     // The app may reject selection or use the center slot to play/pause.
     NSUInteger selected = SGNativeTabBarSelectedIndex(host);
-    self.selectedItem = sgProxyItemForHost(self,selected);
+    SGTabBarFeatureSyncProxySelection(self,selected);
     [host setNeedsLayout];
 }
 @end
@@ -324,8 +320,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     }
     SGTabBarFeatureSyncProxyItems(proxy,snapshot,bar);
     NSUInteger selected=SGNativeTabBarSelectedIndex(bar);
-    UITabBarItem *selectedProxy=sgProxyItemForHost(proxy,selected);
-    if (proxy.selectedItem!=selectedProxy) proxy.selectedItem=selectedProxy;
+    SGTabBarFeatureSyncProxySelection(proxy,selected);
     // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
     if (SGTabBarFeatureLayoutProxyBar(proxy,bar)) needsValidation=YES;
     if (needsValidation) {
