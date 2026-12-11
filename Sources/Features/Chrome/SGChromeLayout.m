@@ -30,7 +30,7 @@ void SGChromeLayoutApply(UIWindow *window, CGFloat recommendedLift) {
     SGPlaybackStateSnapshot *state=SGPlaybackStateCurrent();
     UIView *host=state.compactVisible?state.compactHost:nil;
     if (!SGCanOwnGeometry(host,window,recommendedLift)) {
-        if (SGAppliedHost && SGAppliedHost!=host) SGChromeLayoutRestore();
+        if (SGAppliedHost) SGChromeLayoutRestore();
         SGRejected++; return;
     }
     if (SGAppliedHost && SGAppliedHost!=host) SGChromeLayoutRestore();
