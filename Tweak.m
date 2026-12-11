@@ -687,7 +687,7 @@ static char sgHostLens;
 static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
     UIView *lens=objc_getAssociatedObject(glass,&sgHostLens);
     if (![bar isKindOfClass:UITabBar.class]) { [lens removeFromSuperview]; return; }
-    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
+    NSMutableArray<UIControl *> *controls=[SGNativeTabBarItemControls(bar) mutableCopy];
     NSUInteger index=sgHostSelection((UITabBar *)bar);
     if (controls.count!=5 || index>=5) { [lens removeFromSuperview]; return; }
     [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
