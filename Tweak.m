@@ -221,7 +221,11 @@ static BOOL sgAlignProxyGlass(UITabBar *bar, SGNativeProxyBar *proxy) {
     return SGTabBarFeatureAlignGlassToProxyPlatter(bar,proxy,glass);
 }
 static BOOL sgApplyNativeProxy(UITabBar *bar) {
-    if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) return sgStatus(bar,@"原生底栏代理未需要");
+    if (!sgOption(@"SodaGlass.experimentalProxy",NO) && sgVisibleTabIndices().count==5) {
+        // All original items are visible; an earlier proxy must not remain mounted.
+        sgRestoreProxy(bar);
+        return sgStatus(bar,@"原生底栏代理未需要");
+    }
     if (SGTabBarFeatureProxyRetryPending(bar)) return NO;
     UIView *parent=bar.superview;
     if (!parent || !sgVisibleIn(bar,bar.window)) {
