@@ -12,5 +12,9 @@ FOUNDATION_EXPORT UITabBarItem * _Nullable SGTabBarFeatureItemAtIndex(SGNativeTa
                                                                       NSUInteger index);
 FOUNDATION_EXPORT NSArray<UITabBarItem *> * _Nullable SGTabBarFeatureItems(SGNativeTabBarSnapshot *snapshot,
                                                                            UITabBar *hostBar);
+FOUNDATION_EXPORT NSArray<UIControl *> * _Nullable SGTabBarFeatureControls(SGNativeTabBarSnapshot *snapshot,
+                                                                          UITabBar *hostBar);
+FOUNDATION_EXPORT NSUInteger SGTabBarFeatureSelectedIndex(SGNativeTabBarSnapshot *snapshot,
+                                                          UITabBar *hostBar);
 
 NS_ASSUME_NONNULL_END
