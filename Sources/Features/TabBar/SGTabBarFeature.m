@@ -32,7 +32,9 @@ static char SGTabBarItemGlassKey;
 
 void SGTabBarFeatureDecorateItemControls(UITabBar *hostBar, BOOL enabled, UIVisualEffect *effect) {
     NSArray<UIControl *> *controls=SGNativeTabBarItemControls(hostBar);
-    if (controls.count != 5) return;
+    // Even if the host has rebuilt its bar into an unsupported structure,
+    // disabling the feature must still remove decorations from surviving controls.
+    if (enabled && controls.count != 5) return;
     for (UIControl *control in controls) {
         UIVisualEffectView *itemGlass=objc_getAssociatedObject(control,&SGTabBarItemGlassKey);
         if (!enabled) {
