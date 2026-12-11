@@ -13,6 +13,8 @@ FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarObjectField(UIView *tabBar,
 FOUNDATION_EXPORT NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarContentAnchor(UIView *tabBar, UIView *contentView);
+FOUNDATION_EXPORT NSArray<UIView *> *SGNativeTabBarDecorativeBackdrops(UIView *tabBar,
+                                                                      NSString *targetVersion);
 FOUNDATION_EXPORT NSDictionary<NSString *, UIView *> * _Nullable SGNativeTabBarConfirmedViews(UIView *tabBar,
                                                                                               NSString *targetVersion);
 FOUNDATION_EXPORT void SGNativeTabBarInstall(SGNativeTabBarLayoutHandler layoutHandler);
