@@ -394,17 +394,22 @@ static void sgUpdateMini(UITabBar *bar) {
     objc_setAssociatedObject(bar,&sgMiniStatusKey,@"稳定性版本暂停",OBJC_ASSOCIATION_COPY_NONATOMIC);
     sgRemoveMini(bar);
 }
-static void sgRestore(UITabBar *bar) {
-    sgRestoreProxy(bar);
+static void sgRestoreUIKitMaterial(UITabBar *bar) {
+    if (!bar) return;
     NSArray *saved = objc_getAssociatedObject(bar, &sgOriginal);
     if (saved.count >= 2) {
         bar.standardAppearance = saved[0];
         if (@available(iOS 15.0, *)) bar.scrollEdgeAppearance = saved[1] == NSNull.null ? nil : saved[1];
     }
-    // Glass can exist without a saved appearance; always tear it down.
+    // Material cleanup must not tear down a valid proxy used only for tab reflow.
     SGTabBarFeatureRemoveFloatingGlass(objc_getAssociatedObject(bar,&sgGlass));
     objc_setAssociatedObject(bar,&sgGlass,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(bar, &sgOriginal, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(bar,&sgOriginal,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static void sgRestore(UITabBar *bar) {
+    if (!bar) return;
+    sgRestoreProxy(bar);
+    sgRestoreUIKitMaterial(bar);
 }
 static void sgUpdateTabMaterial(UIVisualEffectView *glass) {
     NSNumber *mode=@([([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"] ?: @2) integerValue]);
@@ -540,7 +545,7 @@ static void sgApplyESTabBar(UIView *bar) {
         BOOL floatingGlass = sgOption(@"SodaGlass.experimentalProxy",NO);
         if (native) {
             if (transparentTab || floatingGlass) sgApplyUIKit((UITabBar *)bar, YES);
-            else sgRestore((UITabBar *)bar);
+            else sgRestoreUIKitMaterial((UITabBar *)bar);
         } else {
             sgCustom(bar);
         }
