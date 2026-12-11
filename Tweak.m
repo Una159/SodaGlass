@@ -560,6 +560,9 @@ static void sgApplyESTabBar(UIView *bar) {
             sgStatus(bar,@"系统玻璃不可用：已恢复原底栏");
             return;
         }
+        // Reconcile a previous generic fallback before selecting a new owner.
+        // Otherwise exact adaptation can inherit a cleared color or hidden backdrop.
+        sgRestoreBackdrops(bar);
         BOOL exact = NO;
         if (glass && (transparentTab || floatingGlass)) {
             // Exact backdrop ownership is defined only for the verified ESTabBar host.
