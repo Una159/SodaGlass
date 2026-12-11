@@ -86,4 +86,7 @@ FOUNDATION_EXPORT void SGTabBarFeatureSetSharedGlassVisible(UIVisualEffectView *
 FOUNDATION_EXPORT BOOL SGTabBarFeatureProxyMatchesVisibleIndices(
     UITabBar *proxyBar, NSArray<NSNumber *> *visibleIndices);
 
+FOUNDATION_EXPORT NSString * _Nullable SGTabBarFeatureProxyPresentationProblem(
+    UITabBar *proxyBar, UITabBar *hostBar);
+
 NS_ASSUME_NONNULL_END
