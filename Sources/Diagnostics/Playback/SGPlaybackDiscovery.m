@@ -38,6 +38,28 @@ static SGPlaybackCandidateConfidence SGConfidence(UIView *view, SGPlaybackHostRo
     return SGPlaybackCandidateConfidenceLow;
 }
 
+static BOOL SGViewVisible(UIView *view) {
+    return view.window && !view.hidden && view.alpha>0.05 && CGRectGetWidth(view.bounds)>1 && CGRectGetHeight(view.bounds)>1;
+}
+
+static NSString *SGHierarchyPath(UIView *view) {
+    NSMutableArray *parts=[NSMutableArray array];
+    UIView *node=view;
+    for (NSUInteger i=0; node && i<6; i++,node=node.superview)
+        [parts insertObject:NSStringFromClass(node.class) atIndex:0];
+    return [parts componentsJoinedByString:@" > "];
+}
+
+static NSString *SGChildSummary(UIView *view) {
+    NSMutableOrderedSet *names=[NSMutableOrderedSet orderedSet];
+    for (UIView *child in view.subviews) {
+        NSString *name=NSStringFromClass(child.class);
+        if (name.length) [names addObject:name];
+        if (names.count>=5) break;
+    }
+    return [names.array componentsJoinedByString:@","];
+}
+
 static void SGRecordView(UIView *view) {
     NSString *name=NSStringFromClass(view.class);
     SGPlaybackHostRole role=SGSuggestRole(view);
@@ -52,8 +74,14 @@ static void SGRecordView(UIView *view) {
             SGCandidates[name]=c;
         }
         c.samples++;
+        if (view.window) c.windowSamples++;
+        if (SGViewVisible(view)) c.visibleSamples++;
         c.minHeight=MIN(c.minHeight,h); c.maxHeight=MAX(c.maxHeight,h);
         c.interactive |= view.userInteractionEnabled;
+        c.parentClassName=view.superview?NSStringFromClass(view.superview.class):@"-";
+        c.childClassSummary=SGChildSummary(view);
+        c.hierarchyPath=SGHierarchyPath(view);
+        c.lastWindowFrame=view.window?[view convertRect:view.bounds toView:view.window]:CGRectZero;
         if (confidence>c.confidence) c.confidence=confidence;
         if (c.suggestedRole==SGPlaybackHostRoleUnknown && role!=SGPlaybackHostRoleUnknown) c.suggestedRole=role;
     }
@@ -84,11 +112,13 @@ NSString *SGPlaybackDiscoveryReport(void) {
     NSMutableArray *rows=[NSMutableArray array];
     NSMutableArray *promotable=[NSMutableArray array];
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
-        [rows addObject:[NSString stringWithFormat:@"%@ role=%@ confidence=%lu samples=%lu h=%.0f..%.0f interactive=%@",
+        [rows addObject:[NSString stringWithFormat:@"%@ role=%@ confidence=%lu samples=%lu visible=%lu window=%lu h=%.0f..%.0f frame=%@ interactive=%@ parent=%@ children={%@} path={%@}",
             c.className,SGNativePlaybackRoleName(c.suggestedRole),(unsigned long)c.confidence,
-            (unsigned long)c.samples,c.minHeight,c.maxHeight,c.interactive?@"yes":@"no"]];
+            (unsigned long)c.samples,(unsigned long)c.visibleSamples,(unsigned long)c.windowSamples,
+            c.minHeight,c.maxHeight,NSStringFromCGRect(c.lastWindowFrame),c.interactive?@"yes":@"no",
+            c.parentClassName?:@"-",c.childClassSummary?:@"-",c.hierarchyPath?:@"-"]];
         if ((c.suggestedRole==SGPlaybackHostRoleCompact || c.suggestedRole==SGPlaybackHostRoleFull) &&
-            c.confidence>=SGPlaybackCandidateConfidenceMedium && c.samples>=2)
+            c.confidence>=SGPlaybackCandidateConfidenceMedium && c.samples>=2 && c.visibleSamples>=1)
             [promotable addObject:[NSString stringWithFormat:@"%@ -> %@",c.className,SGNativePlaybackRoleName(c.suggestedRole)]];
         if (rows.count>=24) break;
     }
