@@ -12,5 +12,6 @@ typedef NS_ENUM(NSUInteger, SGSodaSurface) {
 };
 
 FOUNDATION_EXPORT SGSodaSurface SGSodaSurfaceForClassName(NSString *name);
+FOUNDATION_EXPORT NSString *SGSodaSurfaceName(SGSodaSurface surface);
 FOUNDATION_EXPORT BOOL SGSodaIsConfirmedHostClass(NSString *name);
 FOUNDATION_EXPORT BOOL SGSodaIsPriorityDiagnosticClass(NSString *name);
