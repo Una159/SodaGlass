@@ -8,5 +8,6 @@ typedef NS_ENUM(NSUInteger, SGPlaybackGlassBackend) {
 
 FOUNDATION_EXPORT UIView *SGPlaybackGlassCreate(SGPlaybackHostRole role);
 FOUNDATION_EXPORT void SGPlaybackGlassUpdate(UIView *glass, UIView *host, SGPlaybackHostRole role);
+FOUNDATION_EXPORT void SGPlaybackGlassUpdateAnimated(UIView *glass, UIView *host, SGPlaybackHostRole role, BOOL animated);
 FOUNDATION_EXPORT SGPlaybackGlassBackend SGPlaybackGlassBackendForView(UIView *glass);
 FOUNDATION_EXPORT NSString *SGPlaybackGlassRendererReport(void);
