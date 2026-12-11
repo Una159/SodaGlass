@@ -35,6 +35,26 @@ UIView *SGNativeTabBarObjectField(UIView *tabBar, const char *name, Class expect
     return object;
 }
 
+
+NSDictionary<NSString *, UIView *> *SGNativeTabBarConfirmedViews(UIView *tabBar, NSString *targetVersion) {
+    UIView *background=SGNativeTabBarObjectField(tabBar,"backgroundView",UIView.class,targetVersion);
+    UIView *content=SGNativeTabBarObjectField(tabBar,"contentView",UIView.class,targetVersion);
+    if (!background || !content || background==content) return nil;
+
+    NSMutableDictionary<NSString *,UIView *> *views=[NSMutableDictionary dictionaryWithObjectsAndKeys:
+        background, @"backgroundView",
+        content, @"contentView",
+        nil];
+
+    UIView *backgroundImage=SGNativeTabBarObjectField(tabBar,"backgroundImageView",UIImageView.class,targetVersion);
+    UIView *backgroundEffect=SGNativeTabBarObjectField(tabBar,"backgroundEffectView",UIVisualEffectView.class,targetVersion);
+    UIView *shadowImage=SGNativeTabBarObjectField(tabBar,"shadowImageView",UIImageView.class,targetVersion);
+    if (backgroundImage) views[@"backgroundImageView"]=backgroundImage;
+    if (backgroundEffect) views[@"backgroundEffectView"]=backgroundEffect;
+    if (shadowImage) views[@"shadowImageView"]=shadowImage;
+    return [views copy];
+}
+
 static BOOL SGIsHostItemContainer(UIView *view) {
     if (![view isKindOfClass:UIControl.class]) return NO;
     NSString *name=NSStringFromClass(view.class);
