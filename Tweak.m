@@ -223,36 +223,6 @@ static NSString *sgInteractionReport(void) {
     [host setNeedsLayout];
 }
 @end
-static char sgItemGlassKey;
-static void sgDecorateESTabControls(UIView *bar, BOOL enabled) {
-    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
-    if (controls.count!=5) return;
-    for (UIControl *control in controls) {
-        UIVisualEffectView *itemGlass=objc_getAssociatedObject(control,&sgItemGlassKey);
-        if (!enabled) {
-            [itemGlass removeFromSuperview];
-            objc_setAssociatedObject(control,&sgItemGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            continue;
-        }
-        if (!itemGlass) {
-            UIVisualEffect *effect=SGThemeEffect();
-            if (!effect) continue;
-            itemGlass=[[UIVisualEffectView alloc] initWithEffect:effect];
-            itemGlass.userInteractionEnabled=NO;
-            itemGlass.accessibilityElementsHidden=YES;
-            itemGlass.layer.cornerCurve=kCACornerCurveContinuous;
-            itemGlass.layer.masksToBounds=YES;
-            objc_setAssociatedObject(control,&sgItemGlassKey,itemGlass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [control insertSubview:itemGlass atIndex:0];
-        } else itemGlass.effect=SGThemeEffect();
-        CGRect b=CGRectInset(control.bounds,3,5);
-        if (b.size.width<20 || b.size.height<20) b=control.bounds;
-        itemGlass.frame=b;
-        itemGlass.layer.cornerRadius=MIN(CGRectGetHeight(b)*0.5,22);
-        itemGlass.alpha=control.selected?1.0:0.72;
-    }
-}
-
 static void sgRestoreProxy(UIView *bar) {
     sgRemoveMini(bar);
     objc_setAssociatedObject(bar,&sgProxyActive,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -756,7 +726,7 @@ static void sgApplyESTabBar(UIView *bar) {
         BOOL needsProxy = sgVisibleTabIndices().count < 5;
         // Final visual rule from the full Soda UI reference set:
         // one floating glass capsule + the five original ESTabBarItemContainer controls + selected-item lens.
-        sgDecorateESTabControls(bar, NO);
+        SGTabBarFeatureDecorateItemControls((UITabBar *)bar, NO, nil);
         if (glass && floatingGlass && !needsProxy) {
             glass.hidden = NO;
             sgGeometry(bar,glass);
