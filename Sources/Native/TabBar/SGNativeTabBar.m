@@ -90,14 +90,19 @@ BOOL SGNativeTabBarSnapshotMatches(SGNativeTabBarSnapshot *snapshot, UITabBar *t
     if (!snapshot || !SGNativeTabBarIsHost(tabBar) || snapshot.controls.count != 5 ||
         snapshot.items.count != 5 || tabBar.items.count != 5) return NO;
 
+    // Detect item replacement before scanning the host view hierarchy.
+    // UIKit can rebuild item models without replacing the tab bar itself.
+    for (NSUInteger index=0; index<5; index++) {
+        if (snapshot.items[index] != tabBar.items[index]) return NO;
+    }
+
     // A view may remain attached while the host replaces or reorders its
-    // active item containers. Verify identity against the current host layout.
+    // active containers. Only then perform the more expensive identity scan.
     NSArray<UIControl *> *currentControls=SGNativeTabBarItemControls(tabBar);
     if (currentControls.count != snapshot.controls.count) return NO;
     for (NSUInteger index=0; index<5; index++) {
         UIControl *control=snapshot.controls[index];
-        if (snapshot.items[index] != tabBar.items[index] ||
-            currentControls[index] != control ||
+        if (currentControls[index] != control ||
             ![control isDescendantOfView:tabBar]) return NO;
     }
     return YES;
