@@ -402,7 +402,10 @@ void SGTabBarFeatureRestoreProxyHiddenViews(UIView *hostView) {
     NSMapTable<UIView *,NSNumber *> *map=SGTabBarFeatureProxyHiddenMap(hostView,NO);
     for (UIView *view in map.keyEnumerator) {
         NSNumber *hidden=[map objectForKey:view];
-        if (hidden && view.hidden) view.hidden=hidden.boolValue;
+        // Rebuilt host controls may already belong to another view hierarchy.
+        // Restore only views still owned by this host, then discard stale records.
+        if (hidden && [view isDescendantOfView:hostView] && view.hidden)
+            view.hidden=hidden.boolValue;
     }
     objc_setAssociatedObject(hostView,&SGTabBarProxyHiddenViewsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
