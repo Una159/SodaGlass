@@ -96,30 +96,6 @@ static void sgSuppressBackdrops(UIView *bar, UIView *host, UIView *glass) {
         }
     }
 }
-static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
-    NSDictionary<NSString *,UIView *> *confirmed=SGNativeTabBarConfirmedViews(bar, @"22.0.0");
-    UIView *bg=confirmed[@"backgroundView"];
-    UIView *content=confirmed[@"contentView"];
-    if (!bg || !content) return NO;
-    UIView *contentRoot=SGNativeTabBarDirectChild(bar,content);
-    UIView *bgRoot=SGNativeTabBarDirectChild(bar,bg);
-    if (!contentRoot || !bgRoot) return NO;
-    sgClearColor(bar, bar);
-    // Never hide a view that owns tab controls. Use named decorative fields only.
-    sgClearColor(bar, bg);
-    sgClearColor(bar, content);
-    // Native identifies confirmed/system decorative candidates; presentation owns reversible suppression.
-    NSMutableArray<UIView *> *confirmedBackdrops=[NSMutableArray array];
-    for (UIView *backdrop in SGNativeTabBarDecorativeBackdrops(bar,@"22.0.0")) {
-        if (backdrop != glass && sgMatchesBarGeometry(backdrop,bar))
-            [confirmedBackdrops addObject:backdrop];
-    }
-    SGTabBarFeatureSuppressConfirmedBackdrops(bar,content,glass,confirmedBackdrops);
-    // The glass stays directly behind the original content (above decorative siblings).
-    UIView *anchor=SGNativeTabBarContentAnchor(bar,content);
-    if (!anchor) return NO;
-    return SGTabBarFeaturePlaceGlassBelowAnchor(bar,glass,anchor);
-}
 // A separate UIKit bar; it owns presentation only. The host owns every navigation action.
 @interface SGNativeProxyBar : UITabBar <UITabBarDelegate>
 @property(nonatomic,weak) UITabBar *hostBar;
@@ -664,7 +640,7 @@ static void sgApplyESTabBar(UIView *bar) {
         if (!glass && floatingGlass) { sgRestoreProxy(bar); sgStatus(bar,@"系统玻璃不可用"); return; }
         BOOL exact = NO;
         if (glass && (transparentTab || floatingGlass)) {
-            exact = sgApplyExactESTabBackdrop(bar, glass);
+            exact = SGTabBarFeatureApplyExactBackdrop((UITabBar *)bar,glass,@"22.0.0");
             if (!exact) sgSuppressBackdrops(bar, bar, glass);
         } else if (transparentTab) {
             sgSuppressBackdrops(bar, bar, nil);
