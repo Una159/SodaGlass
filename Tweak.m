@@ -120,6 +120,7 @@ static void sgWindowEvent(UIWindow *window,SEL cmd,UIEvent *event) {
             objc_setAssociatedObject(touch,&sgTouchSampleKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
                 UITabBar *host=proxy.hostBar;
+                if (!host || SGTabBarFeatureProxyBar(host)!=proxy) continue;
                 if (proxy.window!=window || proxy.hidden || proxy.alpha<0.05 || !SGTabBarFeatureProxyIsActive(host)) continue;
                 UIView *platter=nil;
                 for (UIView *child in proxy.subviews) if ([NSStringFromClass(child.class) isEqual:@"UIKit._UITabBarItemPlatterView"]) { platter=child; break; }
@@ -683,7 +684,11 @@ __attribute__((constructor)) static void sgInit(void) {
         [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
             for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
                 UITabBar *bar=proxy.hostBar;
-                if (!bar) { [proxy removeFromSuperview]; continue; }
+                if (!bar || SGTabBarFeatureProxyBar(bar)!=proxy) {
+                    // An orphan or replaced proxy must not outlive its host-owned instance.
+                    [proxy removeFromSuperview];
+                    continue;
+                }
                 if (!sgVisibleIn(bar,bar.window) || !bar.window || bar.window!=proxy.window || bar.superview!=proxy.superview) {
                     sgRestoreProxy(bar); continue;
                 }
