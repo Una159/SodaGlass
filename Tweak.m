@@ -188,7 +188,7 @@ static NSString *sgInteractionReport(void) {
 static void sgRestoreProxy(UIView *bar) {
     sgRemoveMini(bar);
     SGTabBarFeatureSetProxyActive((UITabBar *)bar,NO);
-    SGNativeProxyBar *proxy=SGTabBarFeatureProxyBar((UITabBar *)bar);
+    SGNativeProxyBar *proxy=(SGNativeProxyBar *)SGTabBarFeatureProxyBar((UITabBar *)bar);
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,&sgGlass);
     SGTabBarFeatureUnmountProxyBar(proxy,(UITabBar *)bar,glass);
     SGTabBarFeatureSetProxyBar((UITabBar *)bar,nil);
@@ -233,7 +233,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     for (UIControl *control in controls)
         if (control.hidden && !SGTabBarFeatureViewWasHiddenByProxy(bar,control))
             return sgStatus(bar,@"宿主存在非 SodaGlass 隐藏项");
-    SGNativeProxyBar *proxy = SGTabBarFeatureProxyBar((UITabBar *)bar);
+    SGNativeProxyBar *proxy = (SGNativeProxyBar *)SGTabBarFeatureProxyBar((UITabBar *)bar);
     BOOL needsValidation = !SGTabBarFeatureProxyIsActive(bar);
     if (!proxy) {
         needsValidation=YES;
@@ -350,7 +350,7 @@ static NSHashTable<UITabBar *> *sgMiniBars;
 }
 - (void)openMusic {
     UITabBar *bar=self.hostBar;
-    SGNativeProxyBar *proxy=bar ? SGTabBarFeatureProxyBar((UITabBar *)bar) : nil;
+    SGNativeProxyBar *proxy=bar ? (SGNativeProxyBar *)SGTabBarFeatureProxyBar((UITabBar *)bar) : nil;
     SGNativeTabBarSnapshot *snapshot=bar ? SGNativeTabBarSnapshotForBar(bar) : nil;
     NSArray<UIControl *> *controls=snapshot ? SGTabBarFeatureControls(snapshot,bar) : nil;
     if (!snapshot || SGTabBarFeatureSelectedIndex(snapshot,bar)==2 || !controls ||
@@ -412,7 +412,7 @@ static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
     CGFloat lift=sgParam(@"SodaGlass.lift",4,0,12);
     CGFloat radius=sgParam(@"SodaGlass.radius",24,10,36);
     CGFloat alpha=sgParam(@"SodaGlass.alpha",1,0.4,1);
-    SGNativeProxyBar *proxy=SGTabBarFeatureProxyBar((UITabBar *)bar);
+    SGNativeProxyBar *proxy=(SGNativeProxyBar *)SGTabBarFeatureProxyBar((UITabBar *)bar);
     BOOL aligned=[bar isKindOfClass:UITabBar.class] &&
                  SGTabBarFeatureProxyIsActive((UITabBar *)bar) &&
                  proxy && sgAlignProxyGlass((UITabBar *)bar,proxy);
