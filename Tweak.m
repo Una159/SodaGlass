@@ -252,7 +252,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     }
     NSArray *visibleIndices=sgVisibleTabIndices();
     NSArray<UITabBarItem *> *hostItems=SGTabBarFeatureItems(snapshot,bar);
-    if (!hostItems) return sgStatus(bar,@"宿主标签快照已失效");
+    if (!hostItems) return sgProxyFail(bar,@"宿主标签快照已失效");
     if (!sgSameObjects(proxy.hostControls,controls) || !sgSameObjects(proxy.hostItems,hostItems) ||
         !SGTabBarFeatureProxyMatchesVisibleIndices(proxy,visibleIndices)) {
         needsValidation=YES;
@@ -262,7 +262,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         proxy.hostControls = controls;
         proxy.hostItems = hostItems;
         NSArray<UITabBarItem *> *items=SGTabBarFeatureBuildProxyItems(snapshot,bar,visibleIndices);
-        if (!items) return sgStatus(bar,@"代理标签生成失败：宿主快照已变化");
+        if (!items) return sgProxyFail(bar,@"代理标签生成失败：宿主快照已变化");
         [proxy setItems:items animated:NO];
     }
     SGTabBarFeatureSyncProxyItems(proxy,snapshot,bar);
