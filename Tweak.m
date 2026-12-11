@@ -879,130 +879,6 @@ static UIViewController *sgPresenter(UIWindow *w) {
     return vc;
 }
 
-/* Deep Inspector v3: read-only runtime UI graph. */
-static NSString *sgDeepRole(UIView *v) {
-    NSString *n=NSStringFromClass(v.class), *l=n.lowercaseString;
-    if ([v isKindOfClass:UIControl.class] || [l containsString:@"button"]) return @"control";
-    if ([l containsString:@"search"]) return @"search";
-    if ([l containsString:@"card"] || [l containsString:@"cell"]) return @"content-card";
-    if ([l containsString:@"navigation"] || [l containsString:@"navi"] || [l containsString:@"pagebar"]) return @"navigation";
-    if ([l containsString:@"hosting"] || [l containsString:@"swiftui"]) return @"swiftui-host";
-    if ([v isKindOfClass:UIVisualEffectView.class] || [l containsString:@"background"] || [l containsString:@"gradient"]) return @"presentation";
-    return @"container";
-}
-static NSString *sgDeepHint(UIView *v) {
-    NSString *role=sgDeepRole(v);
-    if ([role isEqual:@"control"]) return @"优先保留原控件事件，仅改外观/可见性；移除时同步检查布局容器";
-    if ([role isEqual:@"search"]) return @"优先改稳定搜索容器背景/材质，避免直接改 SwiftUI 临时子层";
-    if ([role isEqual:@"content-card"]) return @"优先改可复用卡片容器；检查 prepareForReuse/重新布局覆盖";
-    if ([role isEqual:@"swiftui-host"]) return @"SwiftUI 宿主可能重建子树；优先 Hook 宿主/稳定 UIKit 边界";
-    if ([role isEqual:@"presentation"]) return @"适合透明化/玻璃材质；不要接管业务点击";
-    return @"先检查父级布局与兄弟遮挡，再选择稳定宿主";
-}
-static NSString *sgEventName(UIControlEvents e) {
-    NSMutableArray *a=[NSMutableArray array];
-    if(e&UIControlEventTouchDown)[a addObject:@"touchDown"];
-    if(e&UIControlEventTouchUpInside)[a addObject:@"touchUpInside"];
-    if(e&UIControlEventValueChanged)[a addObject:@"valueChanged"];
-    if(e&UIControlEventPrimaryActionTriggered)[a addObject:@"primaryAction"];
-    if(e&UIControlEventEditingChanged)[a addObject:@"editingChanged"];
-    return a.count?[a componentsJoinedByString:@"+"]:[NSString stringWithFormat:@"0x%lx",(unsigned long)e];
-}
-static void sgAppendControlActions(NSMutableString *report, UIControl *ctl) {
-    UIControlEvents flags[] = {UIControlEventTouchDown,UIControlEventTouchUpInside,UIControlEventValueChanged,UIControlEventPrimaryActionTriggered,UIControlEventEditingChanged};
-    NSMutableSet *seen=[NSMutableSet set];
-    for(NSUInteger i=0;i<sizeof(flags)/sizeof(flags[0]);i++) {
-        UIControlEvents ev=flags[i]; if(!(ctl.allControlEvents&ev)) continue;
-        for(id target in ctl.allTargets) {
-            NSArray *actions=[ctl actionsForTarget:target forControlEvent:ev];
-            for(NSString *action in actions) {
-                NSString *row=[NSString stringWithFormat:@"%@ -> %@.%@",sgEventName(ev),NSStringFromClass([target class]),action];
-                if(![seen containsObject:row]) { [seen addObject:row]; [report appendFormat:@"\n      action=%@",row]; }
-            }
-        }
-    }
-}
-static void sgAppendDeepNode(NSMutableString *report, UIView *v, UIWindow *w, NSUInteger level) {
-    if (!v) return;
-    CGRect r=[v convertRect:v.bounds toView:w]; CALayer *l=v.layer;
-    [report appendFormat:@"[%lu] %@ role=%@ frame=%@ parent=%@ sub=%lu hidden=%d alpha=%.2f clip=%d",
-     (unsigned long)level,NSStringFromClass(v.class),sgDeepRole(v),NSStringFromCGRect(r),
-     v.superview?NSStringFromClass(v.superview.class):@"-",(unsigned long)v.subviews.count,v.hidden,v.alpha,v.clipsToBounds];
-    [report appendFormat:@"\n    layer=%@ opacity=%.2f z=%.1f corner=%.1f masks=%d sublayers=%lu bgAlpha=%.2f",
-     NSStringFromClass(l.class),l.opacity,l.zPosition,l.cornerRadius,l.masksToBounds,(unsigned long)l.sublayers.count,CGColorGetAlpha(l.backgroundColor?:UIColor.clearColor.CGColor)];
-    [report appendFormat:@"\n    layout translates=%d constraints=%lu hugging=(%.0f,%.0f) compression=(%.0f,%.0f)",
-     v.translatesAutoresizingMaskIntoConstraints,(unsigned long)v.constraints.count,
-     [v contentHuggingPriorityForAxis:UILayoutConstraintAxisHorizontal],[v contentHuggingPriorityForAxis:UILayoutConstraintAxisVertical],
-     [v contentCompressionResistancePriorityForAxis:UILayoutConstraintAxisHorizontal],[v contentCompressionResistancePriorityForAxis:UILayoutConstraintAxisVertical]];
-    if ([v isKindOfClass:UIStackView.class]) [report appendFormat:@" arranged=%lu",(unsigned long)((UIStackView *)v).arrangedSubviews.count];
-    if ([v isKindOfClass:UIControl.class]) {
-        UIControl *ctl=(UIControl *)v;
-        [report appendFormat:@"\n    control events=0x%lx enabled=%d selected=%d targets=%lu",(unsigned long)ctl.allControlEvents,ctl.enabled,ctl.selected,(unsigned long)ctl.allTargets.count];
-        sgAppendControlActions(report,ctl);
-    }
-    if (v.gestureRecognizers.count) {
-        [report appendString:@"\n    gestures="];
-        for (UIGestureRecognizer *gr in v.gestureRecognizers)
-            [report appendFormat:@"%@{state=%ld enabled=%d delegate=%@} ",NSStringFromClass(gr.class),(long)gr.state,gr.enabled,gr.delegate?NSStringFromClass([gr.delegate class]):@"-"];
-    }
-    [report appendFormat:@"\n    建议=%@\n",sgDeepHint(v)];
-}
-static void sgCollectPointCandidates(UIView *view, UIWindow *window, CGPoint point,
-                                     NSUInteger depth, NSUInteger *budget,
-                                     NSMutableArray<UIView *> *rows) {
-    if (depth > 30 || *budget == 0 || rows.count >= 16 || view.hidden || view.alpha < 0.02) return;
-    --(*budget);
-    CGRect frame=[view convertRect:view.bounds toView:window];
-    BOOL contains=CGRectContainsPoint(frame,point);
-    if (!contains && view.clipsToBounds) return;
-    for (UIView *child in view.subviews.reverseObjectEnumerator) {
-        if (!*budget || rows.count>=16) break;
-        sgCollectPointCandidates(child,window,point,depth+1,budget,rows);
-    }
-    if (!contains || rows.count>=16 || frame.size.width<8 || frame.size.height<8) return;
-    [rows addObject:view];
-}
-static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, CGPoint p) {
-    if (!source) return;
-    [report appendString:@"\n===== DEEP INSPECTOR v4 =====\n"];
-    UIView *hit=[source hitTest:p withEvent:nil];
-    [report appendFormat:@"point=%@ hit=%@\n",NSStringFromCGPoint(p),hit?NSStringFromClass(hit.class):@"nil"];
-    [report appendString:@"\n-- responder/view ancestry --\n"];
-    UIView *v=hit;
-    for (NSUInteger i=0;v && i<20;i++,v=v.superview) sgAppendDeepNode(report,v,source,i);
-    [report appendString:@"\n-- controller chain --\n"];
-    UIResponder *r=hit; NSUInteger ci=0, steps=0;
-    NSMutableSet *visited=[NSMutableSet set];
-    while (r && ci<16 && steps++<40) {
-        NSValue *identity=[NSValue valueWithNonretainedObject:r];
-        if([visited containsObject:identity]) { [report appendString:@"[responder cycle stopped]\n"]; break; }
-        [visited addObject:identity];
-        if ([r isKindOfClass:UIViewController.class]) {
-            UIViewController *vc=(UIViewController *)r;
-            [report appendFormat:@"[%lu] %@ presented=%@ parent=%@\n",(unsigned long)ci++,NSStringFromClass(vc.class),
-             vc.presentedViewController?NSStringFromClass(vc.presentedViewController.class):@"-",
-             vc.parentViewController?NSStringFromClass(vc.parentViewController.class):@"-"];
-        }
-        r=r.nextResponder;
-    }
-    [report appendString:@"\n-- overlapping candidates --\n"];
-    NSMutableArray<UIWindow *> *windows=[NSMutableArray arrayWithObject:source];
-    for (UIWindow *w in source.windowScene.windows.reverseObjectEnumerator)
-        if (w!=source && !w.hidden && w.alpha>=0.02 && windows.count<3) [windows addObject:w];
-    for (UIWindow *w in windows) {
-        CGPoint q=[source convertPoint:p toWindow:w];
-        if (!CGRectContainsPoint(w.bounds,q)) continue;
-        NSMutableArray<UIView *> *rows=[NSMutableArray array]; NSUInteger budget=900;
-        sgCollectPointCandidates(w,w,q,0,&budget,rows);
-        [report appendFormat:@"window=%@ level=%.1f candidates=%lu remaining=%lu\n",NSStringFromClass(w.class),w.windowLevel,(unsigned long)rows.count,(unsigned long)budget];
-        NSUInteger n=0;
-        for (UIView *node in rows) {
-            if (n++>=12) break;
-            sgAppendDeepNode(report,node,w,n);
-        }
-    }
-}
-
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
 @end
@@ -1169,8 +1045,6 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 @end
 @interface SGDebug : NSObject
 @property(nonatomic,weak) UIWindow *window;
-@property(nonatomic,strong) UITapGestureRecognizer *picker;
-@property(nonatomic,strong) NSMutableArray<NSString *> *reports;
 @property(nonatomic,strong) NSMutableArray<NSString *> *snapshots;
 @property(nonatomic,strong) NSMutableDictionary<NSString *,NSString *> *tabSnapshots;
 @property(nonatomic,copy) NSString *lastSnapshot;
@@ -1178,7 +1052,7 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
 @property(nonatomic,assign) BOOL recording;
 @end
 @implementation SGDebug
-- (instancetype)init { if ((self=[super init])) { _reports=[NSMutableArray new]; _snapshots=[NSMutableArray new]; _tabSnapshots=[NSMutableDictionary new]; } return self; }
+- (instancetype)init { if ((self=[super init])) { _snapshots=[NSMutableArray new]; _tabSnapshots=[NSMutableDictionary new]; } return self; }
 - (void)capture:(UIWindow *)w {
     if (!w || w.hidden || !w.rootViewController || w.rootViewController.presentedViewController) return;
     SGThemeRefresh();
@@ -1203,15 +1077,6 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
     [self capture:w];
     NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),sgLastStatus,SGThemeReport()];
     [report appendString:sgInteractionReport()];
-    if(self.reports.count) {
-        [report appendString:@"\n===== RECENT DEEP PICKS =====\n"];
-        NSUInteger start=self.reports.count>3?self.reports.count-3:0;
-        for(NSUInteger i=start;i<self.reports.count;i++) {
-            NSString *pick=self.reports[i];
-            if(pick.length>6500) pick=[pick substringToIndex:6500];
-            [report appendFormat:@"\n--- PICK %lu ---\n%@\n",(unsigned long)(i-start+1),pick];
-        }
-    }
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
@@ -1223,37 +1088,6 @@ static void sgAppendPointCandidates(NSMutableString *report, UIWindow *source, C
         } else [report appendString:snapshot];
     }
     [self copyReport:report];
-}
-- (void)pick:(UITapGestureRecognizer *)g {
-    UIWindow *w=self.window;
-    CGPoint p=[g locationInView:w];
-    UIView *v=[w hitTest:p withEvent:nil];
-    [w removeGestureRecognizer:g]; self.picker=nil;
-    NSMutableString *s=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | %@\n", SG_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
-    for (NSUInteger i=0;v && i<16;i++,v=v.superview) [s appendFormat:@"%@ %@ children=%lu\n",NSStringFromClass(v.class),NSStringFromCGRect([v convertRect:v.bounds toView:w]),(unsigned long)v.subviews.count];
-    // Report the verified field resolution, never content or account information.
-    UIView *bar = [w hitTest:p withEvent:nil];
-    while (bar && !sgIsESTabBar(bar)) {
-        if ([bar isKindOfClass:SGNativeProxyBar.class]) { bar=((SGNativeProxyBar *)bar).hostBar; break; }
-        bar = bar.superview;
-    }
-    if (bar) {
-        [s appendFormat:@"\nESTabBar exact fields: background=%@ content=%@ glass=%@\n",
-          sgESTabField(bar,"backgroundView",UIView.class) ? @"yes" : @"no",
-          sgESTabField(bar,"contentView",UIView.class) ? @"yes" : @"no",
-          objc_getAssociatedObject(bar,&sgGlass) ? @"yes" : @"no"];
-        [s appendFormat:@"\nNative system tab bar: %@\n", objc_getAssociatedObject(bar,&sgStatusKey) ?: @"尚未识别"];
-        [s appendFormat:@"Mini player: %@\n",objc_getAssociatedObject(bar,&sgMiniStatusKey) ?: @"未启用"];
-        NSMutableArray<UIControl *> *items=[NSMutableArray array]; sgFindESTabControls(bar,items,0);
-        for (UIControl *item in items) [s appendFormat:@"control=%@ events=0x%lx selected=%d enabled=%d\n",NSStringFromClass(item.class),(unsigned long)item.allControlEvents,item.selected,item.enabled];
-    }
-    sgAppendPointCandidates(s, w, p);
-    if(self.reports.count>=20) [self.reports removeObjectAtIndex:0];
-    [self.reports addObject:s];
-    [self copyReport:s];
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"点选报告已复制" message:s preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"完成" style:UIAlertActionStyleCancel handler:nil]];
-    [sgPresenter(w) presentViewController:a animated:YES completion:nil];
 }
 - (void)menu:(UILongPressGestureRecognizer *)g {
     if(g.state!=UIGestureRecognizerStateBegan) return;
