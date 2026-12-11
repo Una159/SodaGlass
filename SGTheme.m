@@ -1,4 +1,5 @@
 #import "SGTheme.h"
+#import "Sources/Adapters/Soda22/SGSoda22Adapter.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -94,7 +95,8 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if ([v isKindOfClass:UIWindow.class] || [v isKindOfClass:UIImageView.class] ||
         [v isKindOfClass:UILabel.class] || ([v isKindOfClass:UIScrollView.class] && !discovery) ||
         [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UISwitch.class]) return nil;
-    NSString *n=NSStringFromClass(v.class).lowercaseString;
+    NSString *className=NSStringFromClass(v.class);
+    NSString *n=className.lowercaseString;
     BOOL v22=soda22();
     if ([n hasPrefix:@"sg"] || ([n containsString:@"tabbar"] && !discovery) || [n containsString:@"itemcontainer"]) return nil;
     for (UIView *p=v.superview;p && p!=w;p=p.superview) {
@@ -133,15 +135,13 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
         if (sgClassIs(n,@"BNUser.SettingSwitchView") && r.size.width>=38 && r.size.width<=52 &&
             r.size.height>=22 && r.size.height<=32) return @"settings";
         // Arrow rows are navigation content, not standalone glass surfaces. Their cells/section headers stay native.
-        if (sgClassIs(n,@"BNUser.SettingSwitchCell") || sgClassIs(n,@"BNUser.SettingArrowCell") ||
-            sgClassIs(n,@"BNUser.SettingSectionHeaderView") || sgClassIs(n,@"BNUser.SettingFrameView"))
-            return nil;
-        // Explicitly keep layout/content hosts untouched.
-        if (sgClassIs(n,@"BNUser.MeNaviBar") || sgClassIs(n,@"BNUser.LibraryCell") ||
-            sgClassIs(n,@"BNCommonAdapter.STPageBar") || sgClassIs(n,@"BNPlay.SongTabTitleView") ||
-            sgClassIs(n,@"BNPlay.BNPlaySongtabTitleView") || sgClassIs(n,@"BNPlay.ShortLyricCell") ||
-            sgClassIs(n,@"BNPlay.BNFeaturedCommentCell") || sgClassIs(n,@"BNPlay.ListenVideoNestedCollectionView") ||
-            sgClassIs(n,@"STDiscovery.DiscoveryCollectionView") || sgClassIs(n,@"STDiscovery.DiscoveryFrameView"))
+        if (sgClassIs(n,@"BNUser.SettingSectionHeaderView")) return nil;
+        // Adapter-confirmed layout/content hosts stay native. Compact button/settings
+        // surfaces are handled by the geometry-constrained rules above.
+        SGSodaSurface surface=SGSodaSurfaceForClassName(className);
+        if (surface==SGSodaSurfaceNavigation || surface==SGSodaSurfacePageBar ||
+            surface==SGSodaSurfaceProfile || surface==SGSodaSurfacePlayback ||
+            surface==SGSodaSurfaceDiscovery || surface==SGSodaSurfaceSettings)
             return nil;
         // 22.0.0 must not fall through to broad name heuristics: they caused lists=8/buttons=7.
         return nil;
