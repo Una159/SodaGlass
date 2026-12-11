@@ -415,7 +415,7 @@ static void sgGeometry(UIView *bar, UIVisualEffectView *glass) {
     CGFloat alpha=sgParam(@"SodaGlass.alpha",1,0.4,1);
     SGNativeProxyBar *proxy=objc_getAssociatedObject(bar,&sgProxyKey);
     BOOL aligned=[bar isKindOfClass:UITabBar.class] &&
-                 SGTabBarFeatureProxyIsActive(bar) &&
+                 SGTabBarFeatureProxyIsActive((UITabBar *)bar) &&
                  proxy && sgAlignProxyGlass((UITabBar *)bar,proxy);
     SGTabBarFeatureUpdateFloatingGlass(bar,glass,nil,inset,lift,radius,alpha,aligned);
 }
