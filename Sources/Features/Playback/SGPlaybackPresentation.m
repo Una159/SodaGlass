@@ -2,6 +2,7 @@
 #import "../../../SGTheme.h"
 #import "SGPlaybackGlassRenderer.h"
 #import "SGPlaybackTransition.h"
+#import "SGPlaybackContentAdapter.h"
 #import <objc/runtime.h>
 
 static char SGPlaybackGlassKey;
@@ -18,6 +19,7 @@ static UIView *SGGlassForHost(UIView *host, SGPlaybackHostRole role) {
 }
 
 static void SGRemoveGlass(UIView *host) {
+    SGPlaybackContentRestore(host);
     UIView *glass=objc_getAssociatedObject(host,&SGPlaybackGlassKey);
     [glass removeFromSuperview];
     objc_setAssociatedObject(host,&SGPlaybackGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -33,6 +35,7 @@ static void SGApplyGlass(UIView *host, SGPlaybackHostRole role) {
     SGPlaybackTransitionPhase phase=SGPlaybackTransitionCurrentPhase();
     BOOL morphing=(phase==SGPlaybackTransitionPhaseExpanding || phase==SGPlaybackTransitionPhaseCollapsing);
     SGPlaybackGlassUpdateAnimated(glass,host,role,morphing);
+    SGPlaybackContentAdapt(host,role);
 }
 
 void SGPlaybackPresentationRefresh(void) {
