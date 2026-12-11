@@ -116,6 +116,20 @@ BOOL SGNativeTabBarCanForwardControl(UITabBar *tabBar, UIControl *control) {
            [control isDescendantOfView:tabBar] && SGNativeTabBarForwardingEvent(control) != 0;
 }
 
+BOOL SGNativeTabBarSnapshotHasStableLayout(SGNativeTabBarSnapshot *snapshot, UITabBar *tabBar) {
+    if (!SGNativeTabBarSnapshotMatches(snapshot,tabBar)) return NO;
+    CGFloat lastX=-CGFLOAT_MAX;
+    for (UIControl *control in snapshot.controls) {
+        if (!SGNativeTabBarCanForwardControl(tabBar,control) ||
+            control.bounds.size.width < 20.0 || control.bounds.size.height < 20.0) return NO;
+        CGRect frame=[control convertRect:control.bounds toView:tabBar];
+        CGFloat midX=CGRectGetMidX(frame);
+        if (!isfinite(midX) || midX <= lastX) return NO;
+        lastX=midX;
+    }
+    return YES;
+}
+
 UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
     if (!SGNativeTabBarIsHost(tabBar) || !descendant || ![descendant isDescendantOfView:tabBar]) return nil;
     UIView *view=descendant;
