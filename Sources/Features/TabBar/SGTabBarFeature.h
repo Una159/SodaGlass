@@ -17,4 +17,8 @@ FOUNDATION_EXPORT NSArray<UIControl *> * _Nullable SGTabBarFeatureControls(SGNat
 FOUNDATION_EXPORT NSUInteger SGTabBarFeatureSelectedIndex(SGNativeTabBarSnapshot *snapshot,
                                                           UITabBar *hostBar);
 
+FOUNDATION_EXPORT void SGTabBarFeatureDecorateItemControls(UITabBar *hostBar,
+                                                           BOOL enabled,
+                                                           UIVisualEffect * _Nullable effect);
+
 NS_ASSUME_NONNULL_END
