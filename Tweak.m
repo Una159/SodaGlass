@@ -383,13 +383,8 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     if (bar.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionLeftToRight)
         return sgStatus(bar,@"暂不支持从右向左排列");
     // Only the verified five actual ESTabBar controls; no guessed selectors or synthetic touch events.
-    NSMutableArray<UIControl *> *controls=[SGNativeTabBarItemControls(bar) mutableCopy];
+    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
     if (controls.count != 5) return sgStatus(bar,[NSString stringWithFormat:@"识别到 %lu/5 个宿主按钮",(unsigned long)controls.count]);
-    [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
-        CGFloat ax=CGRectGetMidX([a convertRect:a.bounds toView:bar]);
-        CGFloat bx=CGRectGetMidX([b convertRect:b.bounds toView:bar]);
-        return ax < bx ? NSOrderedAscending : ax > bx ? NSOrderedDescending : NSOrderedSame;
-    }];
     NSMapTable *alreadyHidden = objc_getAssociatedObject(bar,&sgProxyHidden);
     CGFloat lastX = -CGFLOAT_MAX;
     for (UIControl *c in controls) {
@@ -687,13 +682,9 @@ static char sgHostLens;
 static void sgUpdateHostLens(UIView *bar, UIVisualEffectView *glass) {
     UIView *lens=objc_getAssociatedObject(glass,&sgHostLens);
     if (![bar isKindOfClass:UITabBar.class]) { [lens removeFromSuperview]; return; }
-    NSMutableArray<UIControl *> *controls=[SGNativeTabBarItemControls(bar) mutableCopy];
+    NSArray<UIControl *> *controls=SGNativeTabBarItemControls(bar);
     NSUInteger index=sgHostSelection((UITabBar *)bar);
     if (controls.count!=5 || index>=5) { [lens removeFromSuperview]; return; }
-    [controls sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
-        CGFloat x=CGRectGetMidX([a convertRect:a.bounds toView:bar]), y=CGRectGetMidX([b convertRect:b.bounds toView:bar]);
-        return x<y ? NSOrderedAscending : x>y ? NSOrderedDescending : NSOrderedSame;
-    }];
     CGRect r=[controls[index] convertRect:controls[index].bounds toView:glass.contentView];
     r=CGRectIntersection(CGRectInset(r,3,3),CGRectInset(glass.contentView.bounds,3,3));
     if (CGRectIsEmpty(r) || CGRectIsNull(r)) { [lens removeFromSuperview]; return; }
