@@ -252,3 +252,23 @@ BOOL SGTabBarFeatureApplyExactBackdrop(UITabBar *hostBar,
     UIView *anchor=SGNativeTabBarContentAnchor(hostBar,content);
     return anchor && SGTabBarFeaturePlaceGlassBelowAnchor(hostBar,glass,anchor);
 }
+
+BOOL SGTabBarFeatureAlignGlassToProxyPlatter(UITabBar *hostBar,
+                                             UITabBar *proxyBar,
+                                             UIVisualEffectView *glass) {
+    if (!hostBar || !proxyBar || !glass || glass.superview != hostBar) return NO;
+    for (UIView *child in proxyBar.subviews) {
+        if (![NSStringFromClass(child.class) isEqualToString:@"UIKit._UITabBarItemPlatterView"]) continue;
+        if (child.hidden || child.alpha <= 0.01 || !child.window) continue;
+        CGRect frame=[child convertRect:child.bounds toView:hostBar];
+        CGFloat minimumWidth=MIN(hostBar.bounds.size.width*0.65,proxyBar.items.count*44.0);
+        if (CGRectGetWidth(frame)<minimumWidth || CGRectGetWidth(frame)>hostBar.bounds.size.width ||
+            CGRectGetHeight(frame)<40.0 || CGRectGetHeight(frame)>80.0 ||
+            !CGRectContainsRect(CGRectInset(hostBar.bounds,-1.0,-1.0),frame)) continue;
+        if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
+        glass.layer.cornerRadius=CGRectGetHeight(frame)*0.5;
+        glass.layer.cornerCurve=kCACornerCurveContinuous;
+        return YES;
+    }
+    return NO;
+}
