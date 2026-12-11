@@ -71,7 +71,7 @@ static void SGRecordView(UIView *view) {
         CGFloat h=CGRectGetHeight(view.bounds);
         if (!c) {
             c=[SGPlaybackCandidate new]; c.className=name; c.suggestedRole=role;
-            c.confidence=confidence; c.minHeight=h; c.maxHeight=h;
+            c.confidence=confidence; c.minHeight=h; c.maxHeight=h; c.observationPasses=SGObservationPass;
             SGCandidates[name]=c;
         }
         c.samples++;
@@ -93,7 +93,12 @@ static void SGRecordView(UIView *view) {
         c.hierarchyPath=SGHierarchyPath(view);
         c.lastWindowFrame=view.window?[view convertRect:view.bounds toView:view.window]:CGRectZero;
         if (confidence>c.confidence) c.confidence=confidence;
-        if (c.suggestedRole==SGPlaybackHostRoleUnknown && role!=SGPlaybackHostRoleUnknown) c.suggestedRole=role;
+        if (c.suggestedRole!=SGPlaybackHostRoleLyrics && c.suggestedRole!=SGPlaybackHostRoleComments) {
+            if (c.compactVotes>c.fullVotes) c.suggestedRole=SGPlaybackHostRoleCompact;
+            else if (c.fullVotes>c.compactVotes) c.suggestedRole=SGPlaybackHostRoleFull;
+            else if (role==SGPlaybackHostRoleLyrics || role==SGPlaybackHostRoleComments) c.suggestedRole=role;
+            else c.suggestedRole=SGPlaybackHostRoleUnknown;
+        }
     }
 }
 
@@ -110,6 +115,15 @@ void SGPlaybackDiscoveryObserveTree(UIView *root) {
         for (SGPlaybackCandidate *c in SGCandidates.allValues) c.observationPasses=SGObservationPass;
     }
     SGWalk(root,0);
+    @synchronized (SGCandidates) {
+        for (SGPlaybackCandidate *candidate in SGCandidates.allValues) {
+            candidate.observationPasses=SGObservationPass;
+            if (candidate.lastSeenPass!=SGObservationPass) {
+                if (candidate.lastPassVisible) candidate.visibilityTransitions++;
+                candidate.lastPassVisible=NO;
+            }
+        }
+    }
 }
 
 NSArray<SGPlaybackCandidate *> *SGPlaybackDiscoveryCandidates(void) {
@@ -126,8 +140,8 @@ NSArray<SGPlaybackCandidate *> *SGPlaybackDiscoveryCandidates(void) {
 NSString *SGPlaybackDiscoveryReport(void) {
     NSMutableArray *rows=[NSMutableArray array];
     NSMutableArray *promotable=[NSMutableArray array];
-    NSMutableArray *miniRank=[NSMutableArray array];
-    NSMutableArray *fullRank=[NSMutableArray array];
+    NSMutableArray<NSDictionary *> *miniRank=[NSMutableArray array];
+    NSMutableArray<NSDictionary *> *fullRank=[NSMutableArray array];
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
         [rows addObject:[NSString stringWithFormat:@"%@ role=%@ confidence=%lu samples=%lu visible=%lu window=%lu h=%.0f..%.0f frame=%@ interactive=%@ parent=%@ children={%@} path={%@}",
             c.className,SGNativePlaybackRoleName(c.suggestedRole),(unsigned long)c.confidence,
@@ -140,16 +154,21 @@ NSString *SGPlaybackDiscoveryReport(void) {
             (unsigned long)c.visibilityTransitions,(unsigned long)c.compactVotes,(unsigned long)c.fullVotes]];
         NSInteger miniScore=(NSInteger)c.compactVotes*3+(NSInteger)c.visibleSamples+(c.interactive?2:0);
         NSInteger fullScore=(NSInteger)c.fullVotes*3+(NSInteger)c.visibleSamples+(c.interactive?1:0);
-        if (c.compactVotes>0) [miniRank addObject:[NSString stringWithFormat:@"%@:%ld",c.className,(long)miniScore]];
-        if (c.fullVotes>0) [fullRank addObject:[NSString stringWithFormat:@"%@:%ld",c.className,(long)fullScore]];
+        if (c.compactVotes>0) [miniRank addObject:@{@"name":c.className,@"score":@(miniScore)}];
+        if (c.fullVotes>0) [fullRank addObject:@{@"name":c.className,@"score":@(fullScore)}];
         if ((c.suggestedRole==SGPlaybackHostRoleCompact || c.suggestedRole==SGPlaybackHostRoleFull) &&
             c.confidence>=SGPlaybackCandidateConfidenceMedium && c.samples>=2 && c.visibleSamples>=1)
             [promotable addObject:[NSString stringWithFormat:@"%@ -> %@",c.className,SGNativePlaybackRoleName(c.suggestedRole)]];
         if (rows.count>=24) break;
     }
+    NSComparator ranker=^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [b[@"score"] compare:a[@"score"]]; };
+    [miniRank sortUsingComparator:ranker]; [fullRank sortUsingComparator:ranker];
+    NSMutableArray *miniText=[NSMutableArray array], *fullText=[NSMutableArray array];
+    for (NSDictionary *x in miniRank) [miniText addObject:[NSString stringWithFormat:@"%@:%@",x[@"name"],x[@"score"]]];
+    for (NSDictionary *x in fullRank) [fullText addObject:[NSString stringWithFormat:@"%@:%@",x[@"name"],x[@"score"]]];
     return [NSString stringWithFormat:@"===== PLAYBACK DISCOVERY =====\n%@\nMini评分=%@\nFull评分=%@\n回填候选=%@\n说明：评分只用于跨页面差分取证；仍需真机页面切换或二进制语义确认，Discovery 永不自动升级为 Hook。\n",
         rows.count?[rows componentsJoinedByString:@"\n"]:@"暂无候选",
-        miniRank.count?[miniRank componentsJoinedByString:@", "]:@"暂无",
-        fullRank.count?[fullRank componentsJoinedByString:@", "]:@"暂无",
+        miniText.count?[miniText componentsJoinedByString:@", "]:@"暂无",
+        fullText.count?[fullText componentsJoinedByString:@", "]:@"暂无",
         promotable.count?[promotable componentsJoinedByString:@", "]:@"暂无"];
 }
