@@ -298,14 +298,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
         proxy = [[SGNativeProxyBar alloc] initWithFrame:[bar convertRect:bar.bounds toView:parent]];
         proxy.hostBar = bar;
         proxy.delegate = proxy;
-        proxy.tintColor = UIColor.labelColor;
-        proxy.unselectedItemTintColor = UIColor.secondaryLabelColor;
-        proxy.backgroundColor = UIColor.clearColor;
-        UITabBarAppearance *transparent = [proxy.standardAppearance copy];
-        [transparent configureWithTransparentBackground];
-        proxy.standardAppearance = transparent;
-        proxy.scrollEdgeAppearance = transparent;
-        proxy.overrideUserInterfaceStyle=bar.traitCollection.userInterfaceStyle;
+        SGTabBarFeatureConfigureProxyBar(proxy,bar);
         if (!sgProxies) sgProxies=[NSHashTable weakObjectsHashTable];
         [sgProxies addObject:proxy];
         objc_setAssociatedObject(bar,&sgProxyKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -352,11 +345,7 @@ static BOOL sgApplyNativeProxy(UITabBar *bar) {
     UITabBarItem *selectedProxy=sgProxyItemForHost(proxy,selected);
     if (proxy.selectedItem!=selectedProxy) proxy.selectedItem=selectedProxy;
     // UIKit determines material, selection lens and internal margins; no faux capsule overlays.
-    if (proxy.superview!=parent) { needsValidation=YES; [parent insertSubview:proxy aboveSubview:bar]; }
-    CGRect frame=[bar convertRect:bar.bounds toView:parent];
-    if (!CGRectEqualToRect(proxy.frame,frame)) { needsValidation=YES; proxy.frame=frame; }
-    if ([parent.subviews indexOfObjectIdenticalTo:proxy]<[parent.subviews indexOfObjectIdenticalTo:bar])
-        [parent insertSubview:proxy aboveSubview:bar];
+    if (SGTabBarFeatureLayoutProxyBar(proxy,bar)) needsValidation=YES;
     if (needsValidation) {
         [proxy setNeedsLayout]; [proxy layoutIfNeeded];
         NSString *problem=sgProxyProblem(proxy);
