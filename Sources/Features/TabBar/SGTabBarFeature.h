@@ -10,5 +10,7 @@ FOUNDATION_EXPORT BOOL SGTabBarFeatureSnapshotIsCurrent(SGNativeTabBarSnapshot *
 FOUNDATION_EXPORT UITabBarItem * _Nullable SGTabBarFeatureItemAtIndex(SGNativeTabBarSnapshot *snapshot,
                                                                       UITabBar *hostBar,
                                                                       NSUInteger index);
+FOUNDATION_EXPORT NSArray<UITabBarItem *> * _Nullable SGTabBarFeatureItems(SGNativeTabBarSnapshot *snapshot,
+                                                                           UITabBar *hostBar);
 
 NS_ASSUME_NONNULL_END
