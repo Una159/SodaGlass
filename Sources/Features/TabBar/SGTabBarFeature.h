@@ -57,4 +57,9 @@ FOUNDATION_EXPORT BOOL SGTabBarFeatureAlignGlassToProxyPlatter(UITabBar *hostBar
                                                                UITabBar *proxyBar,
                                                                UIVisualEffectView *glass);
 
+FOUNDATION_EXPORT void SGTabBarFeatureConfigureProxyBar(UITabBar *proxyBar,
+                                                        UITabBar *hostBar);
+FOUNDATION_EXPORT BOOL SGTabBarFeatureLayoutProxyBar(UITabBar *proxyBar,
+                                                     UITabBar *hostBar);
+
 NS_ASSUME_NONNULL_END
