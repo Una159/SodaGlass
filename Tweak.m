@@ -9,7 +9,7 @@
 #import "Sources/Diagnostics/SGDiagnostics.h"
 #import "Sources/Settings/SGSettingsController.h"
 #import "Sources/App/SGAppEntry.h"
-#import "Sources/Native/TabBar/SGNativeTabBar.h"
+#import "Sources/Native/TabBar/SGNativeTabBar.h"\n#import "Sources/Native/Playback/SGNativePlayback.h"
 #import "Sources/Features/TabBar/SGTabBarFeature.h"
 
 #define SG_VERSION SGPluginVersion
@@ -760,7 +760,7 @@ static void sgRefresh(UIView *v) {
     NSString *visibleStatus=sgVisibleTabStatusInView(w,w);
     NSString *reportStatus=visibleStatus ?: (sgLastStatus.length ? [NSString stringWithFormat:@"%@（当前窗口无可见宿主）",sgLastStatus] : @"当前窗口无可见宿主");
     NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),reportStatus,SGThemeReport()];
-    [report appendString:sgInteractionReport()];
+    [report appendString:sgInteractionReport()];\n    [report appendFormat:@"%@\\n",SGNativePlaybackCapabilityReport()];
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
         [report appendFormat:@"\n===== PAGE %lu =====\n",(unsigned long)++page];
@@ -787,7 +787,7 @@ __attribute__((constructor)) static void sgInit(void) {
         class_replaceMethod(UITabBar.class,@selector(layoutSubviews),(IMP)sgLayout,method_getTypeEncoding(m));
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        SGNativeTabBarInstall(^(UIView *tabBar){ sgScheduleESTab(tabBar); });
+        SGNativeTabBarInstall(^(UIView *tabBar){ sgScheduleESTab(tabBar); });\n        SGNativePlaybackInstall(^(UIView *host){\n            // Observation only for now: exact Soda playback hosts are recorded without\n            // changing host hierarchy, gestures, playback state or networking.\n            (void)host;\n        });
         Class container=NSClassFromString(@"LunaTabBarContainerController");
         SEL layout=@selector(viewDidLayoutSubviews);
         Method method=container ? class_getInstanceMethod(container,layout) : NULL;
