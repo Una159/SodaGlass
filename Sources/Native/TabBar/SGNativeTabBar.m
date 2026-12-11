@@ -196,6 +196,9 @@ NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar) {
     if (!SGNativeTabBarIsHost(tabBar)) return @[];
     NSMutableArray<UIControl *> *result=[NSMutableArray arrayWithCapacity:6];
     SGCollectHostItemControls(tabBar,result,0);
+    // A full scan budget is ambiguous: additional actionable controls may
+    // have been truncated. Never enable a proxy from incomplete evidence.
+    if (result.count >= 12) return @[];
     if (result.count != 5) {
         // Extra host containers can be retained for transitions or used as
         // non-interactive decoration. Only discard those that cannot receive
