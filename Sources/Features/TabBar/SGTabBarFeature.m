@@ -392,7 +392,9 @@ BOOL SGTabBarFeatureViewWasHiddenByProxy(UIView *hostView, UIView *view) {
 }
 
 void SGTabBarFeatureHideViewForProxy(UIView *hostView, UIView *view) {
-    if (!hostView || !view || view.hidden) return;
+    // A host snapshot can become stale between validation and presentation.
+    // Never hide controls that UIKit has already moved to another hierarchy.
+    if (!hostView || !view || ![view isDescendantOfView:hostView] || view.hidden) return;
     NSMapTable<UIView *,NSNumber *> *map=SGTabBarFeatureProxyHiddenMap(hostView,YES);
     if (![map objectForKey:view]) [map setObject:@(view.hidden) forKey:view];
     view.hidden=YES;
