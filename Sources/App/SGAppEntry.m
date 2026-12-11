@@ -3,8 +3,49 @@
 #import <objc/runtime.h>
 
 static IMP SGOriginalSettingsDidAppear;
-static char SGSettingsButtonKey;
-static char SGSettingsOverlayKey;
+static char SGSettingsEmbeddedEntryKey;
+
+@interface SGEmbeddedSettingsRow : UIControl
+@property(nonatomic,strong) UILabel *titleLabel;
+@property(nonatomic,strong) UIImageView *chevron;
+@end
+
+@implementation SGEmbeddedSettingsRow
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self=[super initWithFrame:frame])) {
+        self.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
+        self.layer.cornerRadius=14;
+        self.layer.cornerCurve=kCACornerCurveContinuous;
+
+        _titleLabel=[UILabel new];
+        _titleLabel.text=@"SodaGlass";
+        _titleLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+        _titleLabel.textColor=UIColor.labelColor;
+
+        _chevron=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+        _chevron.tintColor=UIColor.tertiaryLabelColor;
+        _chevron.contentMode=UIViewContentModeScaleAspectFit;
+
+        for (UIView *view in @[_titleLabel,_chevron]) {
+            view.userInteractionEnabled=NO;
+            view.translatesAutoresizingMaskIntoConstraints=NO;
+            [self addSubview:view];
+        }
+        [NSLayoutConstraint activateConstraints:@[
+            [_titleLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:16],
+            [_titleLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [_chevron.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-16],
+            [_chevron.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [_chevron.widthAnchor constraintEqualToConstant:9],
+            [_chevron.heightAnchor constraintEqualToConstant:15]
+        ]];
+        self.accessibilityLabel=@"SodaGlass";
+        self.accessibilityHint=@"打开 SodaGlass 设置";
+        self.accessibilityTraits=UIAccessibilityTraitButton;
+    }
+    return self;
+}
+@end
 
 @interface SGAppSettingsEntry : NSObject
 @end
@@ -16,11 +57,14 @@ static char SGSettingsOverlayKey;
         controller.isBeingDismissed || controller.isBeingPresented ||
         controller.presentedViewController || controller.transitionCoordinator) return;
 
-    UIWindow *window=controller.view.window;
-    UIViewController *settings=SGSettingsViewController(window);
-    UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:settings];
-    navigation.modalPresentationStyle=UIModalPresentationPageSheet;
-    [controller presentViewController:navigation animated:YES completion:nil];
+    UIViewController *settings=SGSettingsViewController(controller.view.window);
+    if (controller.navigationController) {
+        [controller.navigationController pushViewController:settings animated:YES];
+    } else {
+        UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:settings];
+        navigation.modalPresentationStyle=UIModalPresentationPageSheet;
+        [controller presentViewController:navigation animated:YES completion:nil];
+    }
 }
 
 - (void)openFromControl:(UIControl *)control {
@@ -32,74 +76,64 @@ static char SGSettingsOverlayKey;
         [self presentSettingsFromController:(UIViewController *)responder];
 }
 
-- (void)openFromBarButton:(UIBarButtonItem *)sender {
-    UIViewController *controller=objc_getAssociatedObject(sender,&SGSettingsButtonKey);
-    [self presentSettingsFromController:controller];
+- (UIScrollView *)settingsScrollViewInView:(UIView *)view {
+    if ([view isKindOfClass:UIScrollView.class] && view.bounds.size.width>300 && view.bounds.size.height>400)
+        return (UIScrollView *)view;
+    for (UIView *child in view.subviews) {
+        UIScrollView *scroll=[self settingsScrollViewInView:child];
+        if (scroll) return scroll;
+    }
+    return nil;
+}
+
+- (UIView *)firstSettingsGroupInScrollView:(UIScrollView *)scroll {
+    UIView *best=nil;
+    CGFloat bestY=CGFLOAT_MAX;
+    for (UIView *view in scroll.subviews) {
+        if (view.hidden || view.alpha<0.1 || view==objc_getAssociatedObject(scroll,&SGSettingsEmbeddedEntryKey)) continue;
+        CGRect frame=[view convertRect:view.bounds toView:scroll];
+        NSString *name=NSStringFromClass(view.class);
+        BOOL hostGroup=[name containsString:@"SettingFrameView"] || [name containsString:@"BNSettingFrameView"];
+        if (!hostGroup && (frame.size.width<scroll.bounds.size.width*0.75 || frame.size.height<80)) continue;
+        if (CGRectGetMinY(frame)<80 || CGRectGetMinY(frame)>420) continue;
+        if (CGRectGetMinY(frame)<bestY) { best=view; bestY=CGRectGetMinY(frame); }
+    }
+    return best;
 }
 
 - (void)installEntryForController:(UIViewController *)controller {
     if (!controller || !controller.isViewLoaded || !controller.view.window) return;
 
-    UINavigationController *navigation=controller.navigationController;
-    if (navigation && !navigation.navigationBarHidden && !navigation.navigationBar.hidden) {
-        UIView *overlay=objc_getAssociatedObject(controller,&SGSettingsOverlayKey);
-        [overlay removeFromSuperview];
-        objc_setAssociatedObject(controller,&SGSettingsOverlayKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-        UIBarButtonItem *button=objc_getAssociatedObject(controller,&SGSettingsButtonKey);
-        if (!button) {
-            button=[[UIBarButtonItem alloc] initWithTitle:@"SodaGlass"
-                                                   style:UIBarButtonItemStylePlain
-                                                  target:self action:@selector(openFromBarButton:)];
-            objc_setAssociatedObject(button,&SGSettingsButtonKey,controller,OBJC_ASSOCIATION_ASSIGN);
-            objc_setAssociatedObject(controller,&SGSettingsButtonKey,button,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        NSMutableArray<UIBarButtonItem *> *items=[NSMutableArray arrayWithArray:controller.navigationItem.rightBarButtonItems ?: (controller.navigationItem.rightBarButtonItem ? @[controller.navigationItem.rightBarButtonItem] : @[])];
-        if (![items containsObject:button]) {
-            [items insertObject:button atIndex:0];
-            controller.navigationItem.rightBarButtonItems=items;
-        }
-        return;
-    }
-
-    // If the host switches to its own SwiftUI header, remove our previous
-    // navigation item first. Keep the host's other right-side actions intact.
-    UIBarButtonItem *navigationEntry=objc_getAssociatedObject(controller,&SGSettingsButtonKey);
-    if (navigationEntry) {
-        NSArray<UIBarButtonItem *> *existing=controller.navigationItem.rightBarButtonItems;
-        if ([existing containsObject:navigationEntry]) {
-            NSMutableArray<UIBarButtonItem *> *remaining=[existing mutableCopy];
-            [remaining removeObject:navigationEntry];
-            controller.navigationItem.rightBarButtonItems=remaining;
+    // Remove the legacy top-right entry if an older build left it on this controller.
+    NSMutableArray<UIBarButtonItem *> *right=[controller.navigationItem.rightBarButtonItems mutableCopy];
+    if (right.count) {
+        NSIndexSet *legacy=[right indexesOfObjectsPassingTest:^BOOL(UIBarButtonItem *item, NSUInteger idx, BOOL *stop) {
+            return [item.title isEqualToString:@"SodaGlass"];
+        }];
+        if (legacy.count) {
+            [right removeObjectsAtIndexes:legacy];
+            controller.navigationItem.rightBarButtonItems=right;
         }
     }
 
-    // SwiftUI-hosted settings can hide UINavigationBar. Keep entry scoped to this
-    // exact verified settings controller rather than installing a global gesture.
-    UIButton *button=objc_getAssociatedObject(controller,&SGSettingsOverlayKey);
-    if (!button) {
-        button=[UIButton buttonWithType:UIButtonTypeSystem];
-        [button setTitle:@"SodaGlass" forState:UIControlStateNormal];
-        button.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-        button.backgroundColor=[UIColor.secondarySystemGroupedBackgroundColor colorWithAlphaComponent:0.94];
-        button.layer.cornerRadius=17;
-        button.layer.cornerCurve=kCACornerCurveContinuous;
-        UIButtonConfiguration *configuration=[UIButtonConfiguration plainButtonConfiguration];
-        configuration.contentInsets=NSDirectionalEdgeInsetsMake(8,12,8,12);
-        button.configuration=configuration;
-        [button addTarget:self action:@selector(openFromControl:) forControlEvents:UIControlEventTouchUpInside];
-        button.accessibilityLabel=@"打开 SodaGlass 设置";
-        objc_setAssociatedObject(controller,&SGSettingsOverlayKey,button,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIScrollView *scroll=[self settingsScrollViewInView:controller.view];
+    if (!scroll) return;
+    SGEmbeddedSettingsRow *row=objc_getAssociatedObject(controller,&SGSettingsEmbeddedEntryKey);
+    if (!row) {
+        row=[SGEmbeddedSettingsRow new];
+        [row addTarget:self action:@selector(openFromControl:) forControlEvents:UIControlEventTouchUpInside];
+        objc_setAssociatedObject(controller,&SGSettingsEmbeddedEntryKey,row,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (button.superview!=controller.view) {
-        button.translatesAutoresizingMaskIntoConstraints=NO;
-        [controller.view addSubview:button];
-        [NSLayoutConstraint activateConstraints:@[
-            [button.topAnchor constraintEqualToAnchor:controller.view.safeAreaLayoutGuide.topAnchor constant:8],
-            [button.trailingAnchor constraintEqualToAnchor:controller.view.safeAreaLayoutGuide.trailingAnchor constant:-16]
-        ]];
-    }
-    [controller.view bringSubviewToFront:button];
+    UIView *firstGroup=[self firstSettingsGroupInScrollView:scroll];
+    if (!firstGroup) return;
+
+    // Insert directly before the first host settings group (the position marked
+    // in the reference screenshot), not in the navigation bar.
+    if (row.superview!=scroll) [scroll addSubview:row];
+    CGRect group=[firstGroup convertRect:firstGroup.bounds toView:scroll];
+    CGFloat side=MAX(16.0,group.origin.x);
+    CGFloat height=56.0;
+    row.frame=CGRectMake(side,MAX(0,CGRectGetMinY(group)-height-10),MAX(0,scroll.bounds.size.width-side*2),height);
 }
 
 @end
@@ -125,7 +159,6 @@ void SGAppInstallSettingsEntry(void) {
     Method method=class_getInstanceMethod(host,selector);
     if (!method) return;
     IMP replacement=(IMP)SGSettingsDidAppear;
-    // Avoid replacing a superclass's implementation when Swift inherits this selector.
     SGOriginalSettingsDidAppear=method_getImplementation(method);
     if (!class_addMethod(host,selector,replacement,method_getTypeEncoding(method))) {
         method=class_getInstanceMethod(host,selector);
