@@ -15,3 +15,13 @@ NSArray<UITabBarItem *> *SGTabBarFeatureItems(SGNativeTabBarSnapshot *snapshot, 
     if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar)) return nil;
     return snapshot.items;
 }
+
+NSArray<UIControl *> *SGTabBarFeatureControls(SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar) {
+    if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar)) return nil;
+    return snapshot.controls;
+}
+
+NSUInteger SGTabBarFeatureSelectedIndex(SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar) {
+    if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar)) return NSNotFound;
+    return snapshot.selectedIndex;
+}
