@@ -16,6 +16,13 @@ jobs:
           brew install ldid dpkg
           git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
           echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+      - name: Verify release metadata
+        run: |
+          package_version="$(sed -n 's/^Version: //p' control)"
+          runtime_version="$(sed -n 's/^NSString \* const SGPluginVersion = @"\([^"]*\)";/\1/p' Sources/Core/SGCore.m)"
+          test -n "$package_version" && test -n "$runtime_version"
+          test "$package_version" = "$runtime_version"
+          echo "SodaGlass version: $package_version"
       - name: Build package
         run: |
           xcodebuild -version
