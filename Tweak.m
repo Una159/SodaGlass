@@ -22,6 +22,21 @@ static BOOL sgStatus(UIView *bar, NSString *reason) {
     sgLastStatus = reason;
     return NO;
 }
+// Report the status of the visible host in the window being diagnosed. A hidden
+// ESTabBar can still receive layout callbacks during transitions and must not
+// overwrite the status shown for a different, currently visible host.
+static NSString *sgVisibleTabStatusInView(UIView *view, UIWindow *window) {
+    if (!view || !window) return nil;
+    if (sgIsESTabBar(view) && sgVisibleIn(view,window)) {
+        NSString *status=objc_getAssociatedObject(view,&sgStatusKey);
+        return status.length ? status : @"宿主底栏可见，等待状态更新";
+    }
+    for (UIView *child in view.subviews) {
+        NSString *status=sgVisibleTabStatusInView(child,window);
+        if (status) return status;
+    }
+    return nil;
+}
 static void sgUpdateMini(UITabBar *bar);
 static void sgWatchMini(UITabBar *bar);
 static void sgRemoveMini(UIView *bar);
@@ -740,7 +755,9 @@ static void sgRefresh(UIView *v) {
 - (void)copyReport:(NSString *)report { UIPasteboard.generalPasteboard.string=report; }
 - (void)copyUnified:(UIWindow *)w {
     [self capture:w];
-    NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),sgLastStatus,SGThemeReport()];
+    NSString *visibleStatus=sgVisibleTabStatusInView(w,w);
+    NSString *reportStatus=visibleStatus ?: (sgLastStatus.length ? [NSString stringWithFormat:@"%@（当前窗口无可见宿主）",sgLastStatus] : @"当前窗口无可见宿主");
+    NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),reportStatus,SGThemeReport()];
     [report appendString:sgInteractionReport()];
     NSUInteger page=0;
     for (NSString *snapshot in self.snapshots.reverseObjectEnumerator) {
