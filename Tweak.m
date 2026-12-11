@@ -10,6 +10,8 @@
 #import "Sources/Settings/SGSettingsController.h"
 #import "Sources/App/SGAppEntry.h"
 #import "Sources/Native/TabBar/SGNativeTabBar.h"\n#import "Sources/Native/Playback/SGNativePlayback.h"
+#import "Sources/Diagnostics/Playback/SGPlaybackDiscovery.h"
+#import "Sources/Features/Playback/SGPlaybackState.h"
 #import "Sources/Features/TabBar/SGTabBarFeature.h"
 
 #define SG_VERSION SGPluginVersion
