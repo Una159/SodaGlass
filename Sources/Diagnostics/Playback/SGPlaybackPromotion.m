@@ -21,16 +21,17 @@ static SGPlaybackPromotionResult *SGValidate(SGPlaybackConfidence *score) {
     Class cls=NSClassFromString(score.className);
     BOOL exists=cls!=Nil;
     BOOL viewClass=exists && [cls isSubclassOfClass:UIView.class];
-    BOOL enough=score.adapterReady && c.samples>=4 && c.visibleSamples>=2;
+    BOOL enough=score.adapterReady && c.confidence>=SGPlaybackCandidateConfidenceMedium && c.presentPasses>=4 && c.visibleSamples>=2;
     BOOL geometry=mini?(c.compactVotes>c.fullVotes):(c.fullVotes>c.compactVotes);
     NSUInteger spread=SGPlaybackSceneSpreadForClassName(score.className);
-    BOOL scene=mini?(spread>=2):(spread>=1);
+    NSUInteger sceneCount=SGPlaybackSceneCount();
+    BOOL scene=mini?(sceneCount>=2 && spread>=2):(sceneCount>=2 && spread>=1 && spread<sceneCount);
     BOOL hierarchy=c.parentClassName.length && c.hierarchyPath.length;
-    BOOL stable=c.presentPasses>=2 && c.windowSamples>=2;
+    BOOL stable=c.presentPasses>=4 && c.windowSamples>=2 && c.visibilityTransitions<=MAX((NSUInteger)4,c.presentPasses);
     r.passed=exists && viewClass && enough && geometry && scene && hierarchy && stable;
-    r.summary=[NSString stringWithFormat:@"class=%@ UIView=%@ confidence=%@ geometry=%@ scene=%lu hierarchy=%@ stable=%@",
+    r.summary=[NSString stringWithFormat:@"class=%@ UIView=%@ confidence=%@ geometry=%@ scene=%lu/%lu hierarchy=%@ stable=%@",
         exists?@"yes":@"no",viewClass?@"yes":@"no",enough?@"yes":@"no",geometry?@"yes":@"no",
-        (unsigned long)spread,hierarchy?@"yes":@"no",stable?@"yes":@"no"];
+        (unsigned long)spread,(unsigned long)sceneCount,hierarchy?@"yes":@"no",stable?@"yes":@"no"];
     return r;
 }
 
