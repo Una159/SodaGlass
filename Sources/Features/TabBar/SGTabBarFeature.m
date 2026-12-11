@@ -10,3 +10,8 @@ UITabBarItem *SGTabBarFeatureItemAtIndex(SGNativeTabBarSnapshot *snapshot,
     if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar) || index >= snapshot.items.count) return nil;
     return snapshot.items[index];
 }
+
+NSArray<UITabBarItem *> *SGTabBarFeatureItems(SGNativeTabBarSnapshot *snapshot, UITabBar *hostBar) {
+    if (!SGTabBarFeatureSnapshotIsCurrent(snapshot, hostBar)) return nil;
+    return snapshot.items;
+}
