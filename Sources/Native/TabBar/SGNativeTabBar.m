@@ -111,6 +111,11 @@ UIControlEvents SGNativeTabBarForwardingEvent(UIControl *control) {
     return 0;
 }
 
+BOOL SGNativeTabBarCanForwardControl(UITabBar *tabBar, UIControl *control) {
+    return SGNativeTabBarIsHost(tabBar) && control && control.enabled &&
+           [control isDescendantOfView:tabBar] && SGNativeTabBarForwardingEvent(control) != 0;
+}
+
 UIView *SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant) {
     if (!SGNativeTabBarIsHost(tabBar) || !descendant || ![descendant isDescendantOfView:tabBar]) return nil;
     UIView *view=descendant;
