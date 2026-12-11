@@ -1,5 +1,6 @@
 #import "SGAppEntry.h"
 #import "../Settings/SGSettingsController.h"
+#import "../Adapters/Soda22/SGSoda22Adapter.h"
 #import <objc/runtime.h>
 
 static IMP SGOriginalSettingsDidAppear;
@@ -93,7 +94,8 @@ static char SGSettingsEmbeddedEntryKey;
         if (view.hidden || view.alpha<0.1 || view==objc_getAssociatedObject(scroll,&SGSettingsEmbeddedEntryKey)) continue;
         CGRect frame=[view convertRect:view.bounds toView:scroll];
         NSString *name=NSStringFromClass(view.class);
-        BOOL hostGroup=[name containsString:@"SettingFrameView"] || [name containsString:@"BNSettingFrameView"];
+        BOOL hostGroup=SGSodaSurfaceForClassName(name)==SGSodaSurfaceSettings &&
+            ([name containsString:@"SettingFrameView"] || [name containsString:@"BNSettingFrameView"]);
         if (!hostGroup && (frame.size.width<scroll.bounds.size.width*0.75 || frame.size.height<80)) continue;
         if (CGRectGetMinY(frame)<80 || CGRectGetMinY(frame)>420) continue;
         if (CGRectGetMinY(frame)<bestY) { best=view; bestY=CGRectGetMinY(frame); }
