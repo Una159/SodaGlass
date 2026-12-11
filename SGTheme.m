@@ -186,7 +186,11 @@ static void restore(UIView *v,SGThemeState *s) {
         navSet(b,merged);
     }
     for (UIView *child in s.discoveryColors.keyEnumerator.allObjects) {
-        if ([child.backgroundColor isEqual:UIColor.clearColor]) child.backgroundColor=[s.discoveryColors objectForKey:child];
+        // Dynamic collection hierarchies may detach or recycle background views.
+        // Restore only descendants that still belong to the original host.
+        if ([child isDescendantOfView:v] &&
+            [child.backgroundColor isEqual:UIColor.clearColor])
+            child.backgroundColor=[s.discoveryColors objectForKey:child];
     }
     if (s.pane) {
         if (s.collectionPane && [v isKindOfClass:UICollectionView.class] && ((UICollectionView *)v).backgroundView==s.pane) ((UICollectionView *)v).backgroundView=s.oldCollectionBackground;
