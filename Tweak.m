@@ -107,11 +107,9 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
     UIView *bg=confirmed[@"backgroundView"];
     UIView *content=confirmed[@"contentView"];
     if (!bg || !content) return NO;
-    UIView *contentRoot=content;
-    while (contentRoot.superview && contentRoot.superview != bar) contentRoot=contentRoot.superview;
-    UIView *bgRoot=bg;
-    while (bgRoot.superview && bgRoot.superview != bar) bgRoot=bgRoot.superview;
-    if (contentRoot.superview != bar || bgRoot.superview != bar) return NO;
+    UIView *contentRoot=SGNativeTabBarDirectChild(bar,content);
+    UIView *bgRoot=SGNativeTabBarDirectChild(bar,bg);
+    if (!contentRoot || !bgRoot) return NO;
     sgClearColor(bar, bar);
     // Never hide a view that owns tab controls. Use named decorative fields only.
     sgClearColor(bar, bg);
@@ -128,18 +126,12 @@ static BOOL sgApplyExactESTabBackdrop(UIView *bar, UIVisualEffectView *glass) {
             sgHideESTabBackdrop(bar,child,content);
     }
     // The glass stays directly behind the original content (above decorative siblings).
-    NSArray *children = bar.subviews;
-    NSUInteger gi = [children indexOfObjectIdenticalTo:glass];
-    NSUInteger ci = [children indexOfObjectIdenticalTo:contentRoot];
-    UIView *anchor = contentRoot;
-    for (UIView *child in children) {
-        if ([child isKindOfClass:UIControl.class] ||
-            [NSStringFromClass(child.class) containsString:@"ESTabBarItemContainer"]) {
-            NSUInteger index = [children indexOfObjectIdenticalTo:child];
-            if (index < ci) { ci = index; anchor = child; }
-        }
-    }
-    if (ci != NSNotFound && (gi == NSNotFound || gi + 1 != ci))
+    UIView *anchor=SGNativeTabBarContentAnchor(bar,content);
+    if (!anchor) return NO;
+    NSArray *children=bar.subviews;
+    NSUInteger gi=[children indexOfObjectIdenticalTo:glass];
+    NSUInteger ai=[children indexOfObjectIdenticalTo:anchor];
+    if (ai != NSNotFound && (gi == NSNotFound || gi + 1 != ai))
         [bar insertSubview:glass belowSubview:anchor];
     return YES;
 }
