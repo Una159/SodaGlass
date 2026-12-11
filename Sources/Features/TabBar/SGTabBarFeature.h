@@ -89,4 +89,10 @@ FOUNDATION_EXPORT BOOL SGTabBarFeatureProxyMatchesVisibleIndices(
 FOUNDATION_EXPORT NSString * _Nullable SGTabBarFeatureProxyPresentationProblem(
     UITabBar *proxyBar, UITabBar *hostBar);
 
+FOUNDATION_EXPORT BOOL SGTabBarFeatureProxyIsActive(UITabBar *hostBar);
+FOUNDATION_EXPORT void SGTabBarFeatureSetProxyActive(UITabBar *hostBar, BOOL active);
+FOUNDATION_EXPORT BOOL SGTabBarFeatureProxyRetryPending(UITabBar *hostBar);
+FOUNDATION_EXPORT void SGTabBarFeatureScheduleProxyRetry(UITabBar *hostBar, NSTimeInterval delay);
+FOUNDATION_EXPORT void SGTabBarFeatureClearProxyRetry(UITabBar *hostBar);
+
 NS_ASSUME_NONNULL_END
