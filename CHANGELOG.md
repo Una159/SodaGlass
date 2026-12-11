@@ -1,0 +1,27 @@
+# SodaGlass 更新日志
+
+## 1.0.25 — 架构重构进行中
+
+### 已完成
+- 建立 `Core / Settings / Native / Features / Diagnostics / App` 模块边界，并补充 `ARCHITECTURE.md`。
+- 新增 `SGCore` 公共配置基础层，统一插件版本、偏好键和基础读取接口。
+- 新增独立 `SGDiagnostics` 模块，设置中心的组件诊断页面与复制入口不再直接依赖调试实现。
+- 将 SchubertAppStore 22.0.0 已确认的二进制组件索引及组件角色识别迁入 Diagnostics。
+- 将运行时组件扫描、节点描述、层级路径、控件 target/action 状态及诊断快照迁入 Diagnostics。
+- Diagnostics 通过只读运行时接口获取可见性、ESTabBar 识别、当前选中项和 Glass 状态，避免反向依赖 Hook 层。
+- 保留原有配置键、双指长按设置入口、ESTabBar 原始事件链及现有 Liquid Glass 行为。
+- 修复诊断设置页前置声明问题，并清理迁移后遗留的旧诊断包装声明/实现。
+- Diagnostics 第一阶段重构已通过 GitHub Actions Build #83；二进制索引迁移已通过 Build #86。
+
+### 进行中
+- 验证运行时诊断扫描完整迁移后的主分支构建。
+- 清理已移除点选诊断后残留的 Picker / Reports 死代码。
+- 将 `SGSettingsController` 从 `Tweak.m` 迁入独立 Settings 模块。
+- 修正“页面组件适配”为真正的全局模块开关，同时保留各页面独立开关。
+- 后续拆分 ESTabBar / Native hooks，继续以汽水音乐 22.0.0 解密二进制确认的原始组件为依据。
+
+### 验证状态
+- 目标应用：汽水音乐 22.0.0。
+- 分支：仅 `main`。
+- 已完成项均已提交源码；编译状态按对应 GitHub Actions 记录标注。
+- 最新迁移仍需 Actions 编译验证及 iPhone 真机验证；未将编译成功等同于运行时验证。
