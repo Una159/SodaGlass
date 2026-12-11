@@ -132,3 +132,27 @@ void SGTabBarFeatureUpdateFloatingGlass(UIView *hostView,
     glass.layer.cornerCurve=kCACornerCurveContinuous;
     if (fabs(glass.alpha-alpha)>0.01) glass.alpha=alpha;
 }
+
+UIVisualEffectView *SGTabBarFeatureEnsureFloatingGlass(UIView *hostView,
+                                                       UIVisualEffectView *existingGlass,
+                                                       UIVisualEffect *effect) {
+    if (!hostView) return nil;
+    UIVisualEffectView *glass=existingGlass;
+    if (!glass) {
+        if (!effect) return nil;
+        glass=[[UIVisualEffectView alloc] initWithEffect:effect];
+        glass.userInteractionEnabled=NO;
+        glass.accessibilityElementsHidden=YES;
+        glass.layer.masksToBounds=YES;
+    } else if (effect && !glass.effect) {
+        glass.effect=effect;
+    }
+    if (glass.superview != hostView) [hostView insertSubview:glass atIndex:0];
+    return glass;
+}
+
+void SGTabBarFeatureRemoveFloatingGlass(UIVisualEffectView *glass) {
+    if (!glass) return;
+    SGTabBarFeatureUpdateSelectionLens((UITabBar *)glass.superview,glass,NO);
+    [glass removeFromSuperview];
+}
