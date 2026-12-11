@@ -520,3 +520,12 @@ void SGTabBarFeatureClearProxyRetry(UITabBar *hostBar) {
     if (!hostBar) return;
     objc_setAssociatedObject(hostBar,&SGTabBarProxyRetryKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+
+NSString *SGTabBarFeatureRecordProxyFailure(UITabBar *hostBar,
+                                            NSString *reason,
+                                            NSTimeInterval retryDelay) {
+    SGTabBarFeatureSetProxyActive(hostBar,NO);
+    SGTabBarFeatureScheduleProxyRetry(hostBar,retryDelay);
+    NSString *detail=reason.length ? reason : @"未知验证错误";
+    return [NSString stringWithFormat:@"已保留原底栏：%@",detail];
+}
