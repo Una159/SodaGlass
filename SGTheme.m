@@ -82,35 +82,48 @@ static BOOL standaloneSearch(UIView *v,UIWindow *w) {
     for (UIView *child in v.subviews) if ([NSStringFromClass(child.class) isEqual:@"DanceUI._UIShapeHitTestingView"]) return YES;
     return NO;
 }
+static BOOL sgClassIs(NSString *n, NSString *exact) { return [n isEqualToString:exact.lowercaseString]; }
 static NSString *moduleFor(UIView *v,UIWindow *w) {
     BOOL discovery=discoveryHeader(v,w);
     if ([v isKindOfClass:UIWindow.class] || [v isKindOfClass:UIImageView.class] ||
         [v isKindOfClass:UILabel.class] || ([v isKindOfClass:UIScrollView.class] && !discovery) ||
         [v isKindOfClass:UIVisualEffectView.class] || [v isKindOfClass:UISwitch.class]) return nil;
     NSString *n=NSStringFromClass(v.class).lowercaseString;
-    BOOL verifiedPageBar=[n isEqualToString:@"bncommonadapter.stpagebar"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.SlideTabBarFrameView"] && [NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] isEqual:@"22.0.0"];
+    BOOL v22=soda22();
     if ([n hasPrefix:@"sg"] || ([n containsString:@"tabbar"] && !discovery) || [n containsString:@"itemcontainer"]) return nil;
     for (UIView *p=v.superview;p && p!=w;p=p.superview) {
         if ([p isKindOfClass:UIVisualEffectView.class] || [p isKindOfClass:UITabBar.class] ||
-            ([NSStringFromClass(p.class).lowercaseString containsString:@"tabbar"] && !(verifiedPageBar && p==v.superview))) return nil;
+            [NSStringFromClass(p.class).lowercaseString containsString:@"tabbar"]) return nil;
         if ([states objectForKey:p]) return nil;
     }
     if (isSodaSettings(v)) return nil;
     CGRect r=[v convertRect:v.bounds toView:w];
     if (r.size.width<30 || r.size.height<24 || r.size.height>MIN(420,w.bounds.size.height*0.55)) return nil;
-    // The discovery paging strip is only a locator. Decorate each real PageItemCell instead of the whole strip.
+
+    // Soda 22.0.0: explicit runtime/binary-confirmed surfaces only.
+    if (v22) {
+        // Discovery's SwiftUI SearchBar is the actual floating search surface.
+        if ([n containsString:@"stdiscovery9searchbar"] && r.size.height>=30 && r.size.height<=52) return @"search";
+        // Real compact actions confirmed in the 1.0.18 device graph.
+        if (sgClassIs(n,@"BNSceneContract.BNCollectButton") && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
+        if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
+        // PageItemCell is eligible only as a top paging chip. Never glass video/content cells.
+        if (sgClassIs(n,@"DanceUIParchment.PageItemCell") && r.size.height>=36 && r.size.height<=50 &&
+            r.size.width>=36 && r.size.width<=180 && CGRectGetMinY(r)>=90 && CGRectGetMaxY(r)<=170) return @"buttons";
+        // Explicitly keep layout/content hosts untouched.
+        if (sgClassIs(n,@"BNUser.MeNaviBar") || sgClassIs(n,@"BNUser.LibraryCell") ||
+            sgClassIs(n,@"BNCommonAdapter.STPageBar") || sgClassIs(n,@"BNPlay.SongTabTitleView") ||
+            sgClassIs(n,@"BNPlay.BNPlaySongtabTitleView") || sgClassIs(n,@"BNPlay.ShortLyricCell") ||
+            sgClassIs(n,@"BNPlay.BNFeaturedCommentCell") || sgClassIs(n,@"BNPlay.ListenVideoNestedCollectionView") ||
+            sgClassIs(n,@"STDiscovery.DiscoveryCollectionView") || sgClassIs(n,@"STDiscovery.DiscoveryFrameView"))
+            return nil;
+        // 22.0.0 must not fall through to broad name heuristics: they caused lists=8/buttons=7.
+        return nil;
+    }
+
+    // Compatibility fallback for non-22 builds only.
     if (discovery) return nil;
     if (standaloneSearch(v,w)) return @"search";
-    if (soda22()) {
-        if ([n isEqualToString:@"bnscenecontract.bncollectbutton"] && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
-        if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
-        // MeNaviBar is a layout host. Never glass an empty/full-width host; its real controls are handled individually.
-        if ([n isEqualToString:@"bnuser.librarycell"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNCommonAdapter.NestedTableView"] && r.size.height>=45 && r.size.height<=120) return @"lists";
-        if ([n containsString:@"headerlistendurationview"] && [NSStringFromClass(v.superview.class) isEqualToString:@"BNUser.STUserFrameView"] && r.size.height>=40 && r.size.height<=90) return @"cards";
-        // SongTabTitleView is a host for title/tab controls, not a glass surface by itself.
-        // Discovery content cards keep their artwork/content material. Do not glass the hosting card itself.
-    }
-    if ([n isEqualToString:@"danceuiparchment.pageitemcell"] && r.size.height>=32 && r.size.height<=60 && r.size.width>=36 && r.size.width<=180) return @"buttons";
     if ([v isKindOfClass:UINavigationBar.class] || nameHas(n,@[@"navigationbar",@"navbar",@"topbar"])) return @"navigation";
     if ([v isKindOfClass:UISearchBar.class] || nameHas(n,@[@"searchbar",@"searchbox",@"searchfield",@"searchinput"])) return @"search";
     if ([v isKindOfClass:UISlider.class] || nameHas(n,@[@"playpause",@"playbutton",@"pausebutton",@"playbackcontrol",@"progressslider",@"playercontrol"])) return @"playback";
@@ -118,8 +131,6 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     if (nameHas(n,@[@"actionmenu",@"contextmenu",@"actionsheet",@"popover",@"alertcontent",@"dialogcontent",@"popupcontent",@"menupanel"])) return @"menus";
     if (nameHas(n,@[@"commentcell",@"songcell",@"trackcell",@"musiccell",@"playlistcell",@"commentpanel",@"songlistpanel"])) return @"lists";
     if (nameHas(n,@[@"settingcell",@"settingscell",@"settingitem",@"settingsitem",@"settingspanel"])) return @"settings";
-    // No broad UIButton fallback on Soda 22.0.0: screenshots show many content actions that must retain original material.
-    // Only binary/runtime-confirmed controls above are eligible for individual glass.
     return nil;
 }
 static BOOL visible(UIView *v,UIWindow *w) {
