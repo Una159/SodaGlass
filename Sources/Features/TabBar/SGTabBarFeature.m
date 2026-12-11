@@ -153,7 +153,7 @@ UIVisualEffectView *SGTabBarFeatureEnsureFloatingGlass(UIView *hostView,
 
 void SGTabBarFeatureRemoveFloatingGlass(UIVisualEffectView *glass) {
     if (!glass) return;
-    SGTabBarFeatureUpdateSelectionLens((UITabBar *)glass.superview,glass,NO);
+    SGTabBarFeatureUpdateSelectionLens(nil,glass,NO);
     [glass removeFromSuperview];
 }
 
