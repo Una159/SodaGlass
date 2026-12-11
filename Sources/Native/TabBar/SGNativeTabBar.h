@@ -19,6 +19,10 @@ FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarObjectField(UIView *tabBar,
 FOUNDATION_EXPORT NSArray<UIControl *> *SGNativeTabBarItemControls(UIView *tabBar);
 FOUNDATION_EXPORT NSUInteger SGNativeTabBarSelectedIndex(UITabBar *tabBar);
 FOUNDATION_EXPORT SGNativeTabBarSnapshot * _Nullable SGNativeTabBarSnapshotForBar(UITabBar *tabBar);
+FOUNDATION_EXPORT BOOL SGNativeTabBarSnapshotMatches(SGNativeTabBarSnapshot *snapshot, UITabBar *tabBar);
+FOUNDATION_EXPORT UIControl * _Nullable SGNativeTabBarControlAtIndex(SGNativeTabBarSnapshot *snapshot,
+                                                                    UITabBar *tabBar,
+                                                                    NSUInteger index);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarDirectChild(UIView *tabBar, UIView *descendant);
 FOUNDATION_EXPORT UIView * _Nullable SGNativeTabBarContentAnchor(UIView *tabBar, UIView *contentView);
 FOUNDATION_EXPORT NSArray<UIView *> *SGNativeTabBarDecorativeBackdrops(UIView *tabBar,
