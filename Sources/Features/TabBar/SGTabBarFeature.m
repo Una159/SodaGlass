@@ -272,3 +272,37 @@ BOOL SGTabBarFeatureAlignGlassToProxyPlatter(UITabBar *hostBar,
     }
     return NO;
 }
+
+void SGTabBarFeatureConfigureProxyBar(UITabBar *proxyBar, UITabBar *hostBar) {
+    if (!proxyBar || !hostBar) return;
+    proxyBar.tintColor=UIColor.labelColor;
+    proxyBar.unselectedItemTintColor=UIColor.secondaryLabelColor;
+    proxyBar.backgroundColor=UIColor.clearColor;
+    UITabBarAppearance *appearance=[proxyBar.standardAppearance copy];
+    [appearance configureWithTransparentBackground];
+    proxyBar.standardAppearance=appearance;
+    if (@available(iOS 15.0,*)) proxyBar.scrollEdgeAppearance=appearance;
+    proxyBar.overrideUserInterfaceStyle=hostBar.traitCollection.userInterfaceStyle;
+}
+
+BOOL SGTabBarFeatureLayoutProxyBar(UITabBar *proxyBar, UITabBar *hostBar) {
+    UIView *parent=hostBar.superview;
+    if (!proxyBar || !hostBar || !parent) return NO;
+    BOOL changed=NO;
+    if (proxyBar.superview != parent) {
+        [parent insertSubview:proxyBar aboveSubview:hostBar];
+        changed=YES;
+    }
+    CGRect frame=[hostBar convertRect:hostBar.bounds toView:parent];
+    if (!CGRectEqualToRect(proxyBar.frame,frame)) {
+        proxyBar.frame=frame;
+        changed=YES;
+    }
+    NSUInteger proxyIndex=[parent.subviews indexOfObjectIdenticalTo:proxyBar];
+    NSUInteger hostIndex=[parent.subviews indexOfObjectIdenticalTo:hostBar];
+    if (proxyIndex != NSNotFound && hostIndex != NSNotFound && proxyIndex < hostIndex) {
+        [parent insertSubview:proxyBar aboveSubview:hostBar];
+        changed=YES;
+    }
+    return changed;
+}
