@@ -62,6 +62,18 @@ static char SGSettingsOverlayKey;
         return;
     }
 
+    // If the host switches to its own SwiftUI header, remove our previous
+    // navigation item first. Keep the host's other right-side actions intact.
+    UIBarButtonItem *navigationEntry=objc_getAssociatedObject(controller,&SGSettingsButtonKey);
+    if (navigationEntry) {
+        NSArray<UIBarButtonItem *> *existing=controller.navigationItem.rightBarButtonItems;
+        if ([existing containsObject:navigationEntry]) {
+            NSMutableArray<UIBarButtonItem *> *remaining=[existing mutableCopy];
+            [remaining removeObject:navigationEntry];
+            controller.navigationItem.rightBarButtonItems=remaining;
+        }
+    }
+
     // SwiftUI-hosted settings can hide UINavigationBar. Keep entry scoped to this
     // exact verified settings controller rather than installing a global gesture.
     UIButton *button=objc_getAssociatedObject(controller,&SGSettingsOverlayKey);
