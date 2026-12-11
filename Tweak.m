@@ -5,12 +5,10 @@
 #import <math.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import "SGTheme.h"
+#import "Sources/Core/SGCore.h"
 
-#define SG_VERSION @"1.0.24"
-static BOOL sgOption(NSString *key, BOOL fallback) {
-    id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
-    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
-}
+#define SG_VERSION SGPluginVersion
+static BOOL sgOption(NSString *key, BOOL fallback) { return SGPrefBool(key,fallback); }
 static char sgStatusKey;
 static NSString *sgLastStatus = @"等待底栏加载";
 static BOOL sgStatus(UIView *bar, NSString *reason) {
@@ -30,11 +28,8 @@ static IMP originalLayout, estLayout;
 static Class estClass;
 static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyKey, sgProxyHidden, sgProxyActive, sgProxyRetry;
 static NSHashTable<UITabBar *> *sgProxies;
-static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:key]; return n ? MIN(hi, MAX(lo, n.doubleValue)) : fallback; }
-static BOOL sgEnabled(void) {
-    NSNumber *enabled = [[NSUserDefaults standardUserDefaults] objectForKey:@"SodaGlass.enabled"];
-    return !enabled || enabled.boolValue;
-}
+static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
+static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
 static BOOL sgTabEnabled(void) { return SGThemeEnabled(@"tab"); }
 static BOOL sgIsESTabBar(UIView *view) {
     NSString *name = NSStringFromClass(view.class);
@@ -1159,7 +1154,7 @@ static void sgCopyUnifiedDiagnosis(UIWindow *w);
     } else if(path.section==5){
         NSArray *titles=@[@"组件诊断日志",@"复制完整诊断日志"]; NSArray *details=@[@"查看二进制索引、运行时组件、层级、交互与适配状态",@"复制当前页面与已记录页面的组件诊断日志"]; NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"]; cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]]; cell.selectionStyle=UITableViewCellSelectionStyleDefault; if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     } else {
-        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.24 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
+        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.25 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
     }
     if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"]; if(!cell.selectionStyle) cell.selectionStyle=UITableViewCellSelectionStyleNone; return cell;
 }
