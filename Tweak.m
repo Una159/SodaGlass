@@ -842,7 +842,13 @@ __attribute__((constructor)) static void sgInit(void) {
                     for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow && !w.hidden) { active=w; break; }
                     if (active) break;
                 }
-                if (active && sgEnabled()) [debugger capture:active]; else SGThemeRefresh();
+                if (active && sgEnabled()) {
+                    SGPlaybackDiscoveryObserveTree(active);
+                    SGPlaybackStateRefresh();
+                    SGPlaybackTransitionRefresh();
+                    SGPlaybackPresentationRefresh();
+                    [debugger capture:active];
+                } else SGThemeRefresh();
             }
             // No periodic media metadata accesses in the stability build.
         }];
