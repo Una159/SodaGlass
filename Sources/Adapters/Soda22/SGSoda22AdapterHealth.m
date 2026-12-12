@@ -21,7 +21,8 @@ static NSDictionary<NSString *,id> *SGSoda22BuildHealthSnapshot(void) {
     }
     free(classes);
 
-    NSArray *known=@[@"BNPlay.ShortLyricCell",@"_TtC6BNPlay14ShortLyricCell",
+    NSArray *known=@[@"BNPlayInterface.BNPlayIndicatorView",
+                     @"BNPlay.ShortLyricCell",@"_TtC6BNPlay14ShortLyricCell",
                      @"BNPlay.BNFeaturedCommentCell",@"_TtC6BNPlay21BNFeaturedCommentCell"];
     for (NSString *name in known)
         if (SGSodaPlaybackRoleForClassName(name)!=SGSodaPlaybackRoleUnknown && !NSClassFromString(name))
