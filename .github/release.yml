@@ -1,0 +1,20 @@
+changelog:
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+        - feature
+    - title: Compatibility
+      labels:
+        - compatibility
+    - title: Fixes
+      labels:
+        - bug
+        - fix
+    - title: Maintenance
+      labels:
+        - maintenance
+        - documentation
+    - title: Other Changes
+      labels:
+        - "*"
