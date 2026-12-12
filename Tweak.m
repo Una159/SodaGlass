@@ -79,6 +79,37 @@ static NSString *sgProtectionReason(void) {
     return state==SGSoda22AdapterHealthStateUnsupported ? @"Adapter 不支持当前宿主结构" :
            state==SGSoda22AdapterHealthStateDegraded ? @"Adapter 健康检查降级" : @"";
 }
+static SGSoda22AdapterHealthState sgLastObservedAdapterState=NSUIntegerMax;
+static NSUInteger sgProtectionEnterCount=0;
+static NSUInteger sgProtectionExitCount=0;
+static NSString *sgLastProtectionTransition=@"尚未发生保护状态切换";
+static NSString *sgAdapterTransitionSnapshot(void) {
+    return [NSString stringWithFormat:@"state=%@ enter=%lu exit=%lu last=%@",
+            SGSoda22AdapterHealthStateName(sgAdapterState()),
+            (unsigned long)sgProtectionEnterCount,
+            (unsigned long)sgProtectionExitCount,
+            sgLastProtectionTransition ?: @"none"];
+}
+static BOOL sgObserveProtectionTransition(void) {
+    SGSoda22AdapterHealthState current=sgAdapterState();
+    if (sgLastObservedAdapterState==NSUIntegerMax) {
+        sgLastObservedAdapterState=current;
+        return NO;
+    }
+    if (current==sgLastObservedAdapterState) return NO;
+    BOOL wasProtected=sgLastObservedAdapterState==SGSoda22AdapterHealthStateDegraded ||
+                      sgLastObservedAdapterState==SGSoda22AdapterHealthStateUnsupported;
+    BOOL nowProtected=current==SGSoda22AdapterHealthStateDegraded ||
+                      current==SGSoda22AdapterHealthStateUnsupported;
+    if (!wasProtected && nowProtected) sgProtectionEnterCount++;
+    if (wasProtected && !nowProtected) sgProtectionExitCount++;
+    sgLastProtectionTransition=[NSString stringWithFormat:@"%@ → %@%@",
+        SGSoda22AdapterHealthStateName(sgLastObservedAdapterState),
+        SGSoda22AdapterHealthStateName(current),
+        nowProtected ? [NSString stringWithFormat:@" · %@",sgProtectionReason()] : @" · 自动恢复"];
+    sgLastObservedAdapterState=current;
+    return wasProtected && !nowProtected;
+}
 static BOOL sgTabEnabled(void) { return SGThemeEnabled(@"tab"); }
 static BOOL sgIsESTabBar(UIView *view) { return SGNativeTabBarIsHost(view); }
 // Keep weak view references: no ownership of host view trees.
@@ -838,6 +869,7 @@ static const NSTimeInterval SGProxyMaintenanceInterval = 1.5;
 static const NSTimeInterval SGForegroundRefreshInterval = 5.0;
 
 static void sgMaintenanceTick(void) {
+    BOOL recovered=sgObserveProtectionTransition();
     BOOL protectedMode=sgProtectionMode();
     for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
         UITabBar *bar=proxy.hostBar;
@@ -863,6 +895,10 @@ static void sgMaintenanceTick(void) {
             if (scene.activationState!=UISceneActivationStateForegroundActive || ![scene isKindOfClass:UIWindowScene.class]) continue;
             for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow && !w.hidden) { active=w; break; }
             if (active) break;
+        }
+        if (active && recovered) {
+            SGThemeRefresh();
+            sgRefresh(active);
         }
         if (active && sgEnabled() && !protectedMode) {
             SGPlaybackDiscoveryObserveTree(active);
@@ -910,7 +946,15 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
-    SGSettingsConfigureRuntime(^(UIWindow *window){ sgRefresh(window); }, ^NSArray<NSNumber *> *{ return sgVisibleTabIndices(); }, ^NSString *(NSUInteger index){ return sgHideTabKey(index); }, ^NSDictionary<NSString *,id> *{ return SGSoda22AdapterHealthSnapshot(); });
+    SGSettingsConfigureRuntime(^(UIWindow *window){ sgRefresh(window); }, ^NSArray<NSNumber *> *{ return sgVisibleTabIndices(); }, ^NSString *(NSUInteger index){ return sgHideTabKey(index); }, ^NSDictionary<NSString *,id> *{
+            NSMutableDictionary *snapshot=[SGSoda22AdapterHealthSnapshot() mutableCopy];
+            snapshot[@"protectionMode"]=@(sgProtectionMode());
+            snapshot[@"protectionEnterCount"]=@(sgProtectionEnterCount);
+            snapshot[@"protectionExitCount"]=@(sgProtectionExitCount);
+            snapshot[@"protectionTransition"]=sgLastProtectionTransition ?: @"";
+            snapshot[@"transitionSummary"]=sgAdapterTransitionSnapshot();
+            return snapshot;
+        });
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
         SGDiagnosticsConfigureRuntime(^BOOL(UIView *view, UIWindow *window) { return sgVisibleIn(view,window); }, ^BOOL(UIView *view) { return sgIsESTabBar(view); }, ^NSUInteger(UIView *view) { return [view isKindOfClass:UITabBar.class] ? SGNativeTabBarSelectedIndex((UITabBar *)view) : NSNotFound; }, ^UIView *(UIView *view) { return objc_getAssociatedObject(view,&sgGlass); });
         SGThemeInstall(); SGThemeRefresh();
