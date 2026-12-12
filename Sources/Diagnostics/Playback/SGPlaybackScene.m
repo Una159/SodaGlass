@@ -19,11 +19,6 @@ static UIViewController *SGTopController(UIViewController *vc) {
     return vc;
 }
 
-static NSString *SGSceneKey(UIWindow *window) {
-    UIViewController *top=SGTopController(window.rootViewController);
-    return top ? NSStringFromClass(top.class) : @"<no-controller>";
-}
-
 static BOOL SGRootShellClass(NSString *name) {
     return [name hasPrefix:@"UI"] || [name hasPrefix:@"_UI"] ||
            [name containsString:@"BNPlayIndicator"] || [name containsString:@"SongInfoView"] ||
@@ -38,7 +33,7 @@ static void SGCollectRecommendRootEvidence(UIViewController *top) {
     NSMutableArray<NSDictionary *> *queue=[NSMutableArray arrayWithObject:@{@"view":root,@"depth":@0}];
     while (queue.count) {
         NSDictionary *item=queue.firstObject; [queue removeObjectAtIndex:0];
-        UIView *view=item[@"view"]; NSUInteger depth=[item[@"depth"] unsignedIntegerValue];
+        UIView *view=(UIView *)item[@"view"]; NSUInteger depth=[item[@"depth"] unsignedIntegerValue];
         if (depth>2) continue;
         NSString *name=NSStringFromClass(view.class);
         BOOL visible=view.window && !view.hidden && view.alpha>0.05 && CGRectGetWidth(view.bounds)>1 && CGRectGetHeight(view.bounds)>1;
