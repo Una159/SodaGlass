@@ -78,9 +78,14 @@ Repository: https://github.com/Una159/SodaGlass
 
 - Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Compatibility policy: [COMPATIBILITY.md](COMPATIBILITY.md)
+- Machine-readable compatibility: [compatibility.json](compatibility.json)
+- Support lifecycle: [SUPPORT.md](SUPPORT.md)
 - Security and privacy: [SECURITY.md](SECURITY.md)
 - Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Architecture decisions: [docs/adr/](docs/adr/)
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
+
+Tagged releases use the repository release workflow to verify version metadata, build the rootless package, export the shipped dylib, generate SHA-256 checksums, and publish the release artifacts.
 
 Bug reports and compatibility reports should use the repository issue templates so that Soda Music version, iOS version, runtime evidence and reproduction steps are recorded consistently.
 
