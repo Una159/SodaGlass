@@ -49,7 +49,11 @@ void SGPlaybackContentAdapt(UIView *host, SGPlaybackHostRole role) {
     for (UIView *v in views) {
         if (![s.frames objectForKey:v]) [s.frames setObject:[NSValue valueWithCGRect:v.frame] forKey:v];
         if (![s.radii objectForKey:v]) [s.radii setObject:@(v.layer.cornerRadius) forKey:v];
-        if (![s.cornerCurves objectForKey:v] && @available(iOS 13.0, *)) [s.cornerCurves setObject:v.layer.cornerCurve ?: kCACornerCurveCircular forKey:v];
+        if (![s.cornerCurves objectForKey:v]) {
+            if (@available(iOS 13.0, *)) {
+                [s.cornerCurves setObject:v.layer.cornerCurve ?: kCACornerCurveCircular forKey:v];
+            }
+        }
         if (![s.clips objectForKey:v]) [s.clips setObject:@(v.clipsToBounds) forKey:v];
         // Preserve Auto Layout ownership: never rewrite constrained frames. Only normalize safe visual details.
         if ([v isKindOfClass:UIImageView.class]) {
@@ -82,7 +86,11 @@ void SGPlaybackContentRestore(UIView *host) {
         NSString *curve=[s.cornerCurves objectForKey:v]; NSNumber *clips=[s.clips objectForKey:v];
         if (v.superview && v.translatesAutoresizingMaskIntoConstraints && f) v.frame=f.CGRectValue;
         if (r) v.layer.cornerRadius=r.doubleValue;
-        if (curve && @available(iOS 13.0, *)) v.layer.cornerCurve=curve;
+        if (curve) {
+            if (@available(iOS 13.0, *)) {
+                v.layer.cornerCurve=curve;
+            }
+        }
         if (clips) v.clipsToBounds=clips.boolValue;
     }
     objc_setAssociatedObject(host,&SGContentStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
