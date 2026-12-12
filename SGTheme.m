@@ -133,13 +133,13 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
         if (componentPref(@"search") && SGSodaSurfaceForClassName(className)==SGSodaSurfaceSearch && r.size.height>=30 && r.size.height<=52) return @"search";
         // Real compact actions confirmed in the device graph.
         if (componentPref(@"collect") && SGSodaSurfaceForClassName(className)==SGSodaSurfaceButton && sgClassIs(n,@"BNSceneContract.BNCollectButton") && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
-        if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
+        if (componentPref(@"libraryPlay") && [n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
         // PageItemCell is eligible only as a top paging chip. Never glass video/content cells.
         if (componentPref(@"pageTabs") && sgClassIs(n,@"DanceUIParchment.PageItemCell") && r.size.height>=36 && r.size.height<=50 &&
             r.size.width>=36 && r.size.width<=180 && CGRectGetMinY(r)>=90 && CGRectGetMaxY(r)<=170) return @"buttons";
         // 22.0.0 confirmed compact interactive surfaces from the device graph.
         // These rules are deliberately geometry + ancestry constrained: content cards remain untouched.
-        if ([n containsString:@"commentsorttypeselectview"] && r.size.width>=55 && r.size.width<=110 && r.size.height>=28 && r.size.height<=44) return @"buttons";
+        if (componentPref(@"commentSort") && [n containsString:@"commentsorttypeselectview"] && r.size.width>=55 && r.size.width<=110 && r.size.height>=28 && r.size.height<=44) return @"buttons";
         if (sgClassIs(n,@"DanceUI._UIGraphicsView") && r.size.width>=30 && r.size.width<=96 && r.size.height>=28 && r.size.height<=48) {
             NSString *pn=NSStringFromClass(v.superview.class).lowercaseString;
             if ([pn containsString:@"hosting"] || [pn containsString:@"platformgroupcontainer"] || [pn containsString:@"inheritedview"]) return @"buttons";
