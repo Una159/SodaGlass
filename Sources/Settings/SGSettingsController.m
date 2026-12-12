@@ -20,22 +20,22 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
 
 static NSArray<NSString *> *SGComponentKeys(void) {
     return @[@"miniPlayer",@"miniControls",@"miniPlayPause",@"miniNext",@"miniExpand",@"miniCover",@"navigation",@"search",@"pageTabs",@"collect",
-             @"profileActions",@"settingsRows",@"settingsSwitch",@"lyrics",@"comments",@"playTitle",@"listenVideo"];
+             @"libraryPlay",@"commentSort",@"profileActions",@"settingsRows",@"settingsSwitch",@"lyrics",@"comments",@"playTitle",@"listenVideo"];
 }
 static NSArray<NSString *> *SGComponentTitles(void) {
     return @[@"迷你播放器",@"未分类迷你播放器按钮",@"播放/暂停按钮",@"下一首按钮",@"展开播放器按钮",@"迷你播放器封面控件",@"顶部导航",@"发现页搜索",@"顶部分页标签",@"收藏按钮",
-             @"个人页快捷按钮",@"设置行",@"设置开关容器",@"歌词区域",@"评论区域",@"播放页标题栏",@"听视频页面"];
+             @"个人页播放按钮",@"评论排序按钮",@"个人页快捷按钮",@"设置行",@"设置开关容器",@"歌词区域",@"评论区域",@"播放页标题栏",@"听视频页面"];
 }
 static NSArray<NSString *> *SGComponentDetails(void) {
     return @[@"BNPlayIndicatorView 独立玻璃容器",@"仅处理 action 暂未归类的原生 UIControl",@"按原生 action 识别 play/pause/togglePlay",@"按原生 action 识别 next/skip/forward",@"按原生 action 识别 open/present/expand/player",@"CircularSongCoverView 封面独立玻璃",@"MeNaviBar 原生导航材质",
              @"STDiscovery 搜索框材质",@"PageItemCell 分页按钮逐项玻璃化",@"BNCollectButton 独立玻璃化",
-             @"仅处理 MeNaviBar 内确认的小型按钮",@"SettingArrow/SwitchCell 行容器",@"SettingSwitchView 小型开关容器",
+             @"LibraryCellPlayButton 独立玻璃化",@"CommentSortTypeSelectView 独立玻璃化",@"仅处理 MeNaviBar 内确认的小型按钮",@"SettingArrow/SwitchCell 行容器",@"SettingSwitchView 小型开关容器",
              @"ShortLyricCell 歌词表面",@"BNFeaturedCommentCell 评论表面",@"SongTabTitleView 标题表面",
              @"ListenVideoNestedCollectionView 页面容器"];
 }
 static NSArray<NSString *> *SGComponentSymbols(void) {
     return @[@"waveform",@"ellipsis.circle",@"playpause.fill",@"forward.end.fill",@"arrow.up.left.and.arrow.down.right",@"music.note",@"rectangle.topthird.inset.filled",@"magnifyingglass",@"rectangle.split.3x1",
-             @"heart",@"person.crop.circle",@"list.bullet.rectangle",@"switch.2",@"quote.bubble",@"bubble.left.and.bubble.right",
+             @"heart",@"play.square",@"arrow.up.arrow.down",@"person.crop.circle",@"list.bullet.rectangle",@"switch.2",@"quote.bubble",@"bubble.left.and.bubble.right",
              @"textformat",@"video"];
 }
 
@@ -178,7 +178,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 8; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?4:section==1?8:section==2?9:section==3?3:section==4?5:section==5?3:section==6?2:2;
+    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?2:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"总控与加载",@"界面独立控件",@"播放独立控件",@"玻璃参数",@"底栏标签",@"界面精简",@"诊断",@"维护"][section];
@@ -233,7 +233,15 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         NSString *key=sender.tag==210?@"SodaGlass.studioStyle":@"SodaGlass.material";
         [NSUserDefaults.standardUserDefaults setInteger:((UISegmentedControl *)sender).selectedSegmentIndex forKey:key];
         if(sender.tag==210) [self setupStudioHeader];
-    } else if([sender isKindOfClass:UISlider.class]) [NSUserDefaults.standardUserDefaults setFloat:((UISlider *)sender).value forKey:sender.tag==201?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha"];
+    } else if([sender isKindOfClass:UISlider.class]) {
+        NSDictionary<NSNumber *,NSString *> *keys=@{
+            @201:@"SodaGlass.globalRadius", @202:@"SodaGlass.globalAlpha",
+            @220:@"SodaGlass.radius", @221:@"SodaGlass.alpha",
+            @222:@"SodaGlass.inset", @223:@"SodaGlass.lift"
+        };
+        NSString *key=keys[@(sender.tag)];
+        if(key) [NSUserDefaults.standardUserDefaults setFloat:((UISlider *)sender).value forKey:key];
+    }
     if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh();
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
@@ -251,7 +259,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==1){
-        NSArray<NSNumber *> *indices=@[@6,@7,@8,@9,@10,@11,@12,@0];
+        NSArray<NSNumber *> *indices=@[@6,@7,@8,@9,@10,@11,@12,@13,@14,@0];
         NSUInteger componentIndex=indices[path.row].unsignedIntegerValue;
         cell=[self baseCell:SGComponentTitles()[componentIndex] detail:SGComponentDetails()[componentIndex] symbol:SGComponentSymbols()[componentIndex]];
         UISwitch *sw=[UISwitch new];
@@ -260,7 +268,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==2){
-        NSArray<NSNumber *> *indices=@[@2,@3,@4,@5,@1,@13,@14,@15,@16];
+        NSArray<NSNumber *> *indices=@[@2,@3,@4,@5,@1,@15,@16,@17,@18];
         NSUInteger componentIndex=indices[path.row].unsignedIntegerValue;
         cell=[self baseCell:SGComponentTitles()[componentIndex] detail:SGComponentDetails()[componentIndex] symbol:SGComponentSymbols()[componentIndex]];
         UISwitch *sw=[UISwitch new];
@@ -276,14 +284,21 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
             [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView=seg;
         } else {
-            cell=[self baseCell:path.row==1?@"全局圆角":@"全局不透明度"
-                        detail:path.row==1?@"控制玻璃容器圆角":@"控制玻璃材质透明程度"
-                        symbol:path.row==1?@"square.roundedbottom":@"circle.dotted"];
+            NSArray *titles=@[@"全局圆角",@"全局不透明度",@"底栏玻璃圆角",@"底栏玻璃透明度",@"底栏水平边距",@"底栏上移高度"];
+            NSArray *details=@[@"控制通用玻璃容器圆角",@"控制通用玻璃材质透明程度",@"直接对应 SodaGlass.radius",@"直接对应 SodaGlass.alpha",@"直接对应 SodaGlass.inset",@"直接对应 SodaGlass.lift"];
+            NSArray *symbols=@[@"square.roundedbottom",@"circle.dotted",@"capsule",@"circle.lefthalf.filled",@"arrow.left.and.right",@"arrow.up"];
+            NSArray *keys=@[@"SodaGlass.globalRadius",@"SodaGlass.globalAlpha",@"SodaGlass.radius",@"SodaGlass.alpha",@"SodaGlass.inset",@"SodaGlass.lift"];
+            NSArray *defaults=@[@24,@1,@24,@1,@12,@4];
+            NSArray *mins=@[@8,@0.4,@10,@0.4,@0,@0];
+            NSArray *maxs=@[@48,@1,@36,@1,@30,@12];
+            NSArray *tags=@[@201,@202,@220,@221,@222,@223];
+            NSUInteger i=path.row-1;
+            cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
             UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,140,36)];
-            slider.tag=200+path.row;
-            slider.minimumValue=path.row==1?8:.4;
-            slider.maximumValue=path.row==1?48:1;
-            slider.value=SGPrefFloat(path.row==1?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha",path.row==1?24:1,slider.minimumValue,slider.maximumValue);
+            slider.tag=[tags[i] integerValue];
+            slider.minimumValue=[mins[i] floatValue];
+            slider.maximumValue=[maxs[i] floatValue];
+            slider.value=SGPrefFloat(keys[i],[defaults[i] floatValue],slider.minimumValue,slider.maximumValue);
             slider.continuous=NO;
             [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView=slider;
@@ -307,8 +322,8 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==6){
-        NSArray *titles=@[@"组件诊断日志",@"复制完整诊断日志"];
-        NSArray *details=@[@"查看二进制索引、运行时组件、层级、交互与适配状态",@"复制当前页面与已记录页面的组件诊断日志"];
+        NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
+        NSArray *details=@[@"查看五标签点击转发、UIControl action、动态标题、收藏/播放/评论排序等识别状态",@"复制当前页面与已记录页面的组件诊断日志"];
         NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
         cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
