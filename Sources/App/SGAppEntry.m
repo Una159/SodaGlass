@@ -6,11 +6,11 @@
 static IMP SGOriginalSettingsDidAppear;
 static SGAppSettingsEntry *SGSettingsEntry;
 
-static char SGEntryControllerKey;
+static char SGEntryControllerKey;\nstatic char SGEntryFallbackButtonKey;
 
 @interface SGAppSettingsEntry : NSObject
 - (void)installNavigationEntryForController:(UIViewController *)controller;
-- (void)openFromNavigationItem:(UIBarButtonItem *)item;
+- (void)openFromNavigationItem:(UIBarButtonItem *)item;\n- (void)openFromFallbackButton:(UIButton *)button;
 @end
 
 @implementation SGAppSettingsEntry
@@ -53,6 +53,38 @@ static char SGEntryControllerKey;
     }
     objc_setAssociatedObject(entry,&SGEntryControllerKey,controller,OBJC_ASSOCIATION_ASSIGN);
     entry.accessibilityLabel=@"SodaGlass 设置";
+
+    BOOL navigationVisible=(controller.navigationController &&
+                            !controller.navigationController.navigationBarHidden &&
+                            controller.navigationController.navigationBar.window);
+    UIButton *fallback=objc_getAssociatedObject(controller,&SGEntryFallbackButtonKey);
+    if (navigationVisible) {
+        fallback.hidden=YES;
+        return;
+    }
+
+    if (!fallback) {
+        fallback=[UIButton buttonWithType:UIButtonTypeSystem];
+        fallback.translatesAutoresizingMaskIntoConstraints=NO;
+        fallback.layer.cornerRadius=16.0;
+        fallback.layer.cornerCurve=kCACornerCurveContinuous;
+        fallback.backgroundColor=[UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.92];
+        fallback.contentEdgeInsets=UIEdgeInsetsMake(7.0,12.0,7.0,12.0);
+        [fallback setTitle:@"SodaGlass" forState:UIControlStateNormal];
+        fallback.titleLabel.font=[UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+        [fallback addTarget:self action:@selector(openFromFallbackButton:) forControlEvents:UIControlEventTouchUpInside];
+        fallback.accessibilityLabel=@"SodaGlass 设置";
+        [controller.view addSubview:fallback];
+        [NSLayoutConstraint activateConstraints:@[
+            [fallback.topAnchor constraintEqualToAnchor:controller.view.safeAreaLayoutGuide.topAnchor constant:8.0],
+            [fallback.trailingAnchor constraintEqualToAnchor:controller.view.safeAreaLayoutGuide.trailingAnchor constant:-14.0],
+            [fallback.heightAnchor constraintGreaterThanOrEqualToConstant:32.0]
+        ]];
+        objc_setAssociatedObject(controller,&SGEntryFallbackButtonKey,fallback,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    objc_setAssociatedObject(fallback,&SGEntryControllerKey,controller,OBJC_ASSOCIATION_ASSIGN);
+    fallback.hidden=NO;
+    [controller.view bringSubviewToFront:fallback];
 }
 
 @end
