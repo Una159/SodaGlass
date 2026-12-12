@@ -138,13 +138,14 @@ static BOOL sgObserveProtectionTransition(void) {
                 current==SGSoda22AdapterHealthStateUnsupported;
     if (severe) return sgCommitAdapterTransition(current);
 
+    NSUInteger required=sgRequiredConfirmationPasses(sgLastObservedAdapterState,current);
     if (sgPendingAdapterState!=current) {
         sgPendingAdapterState=current;
         sgPendingAdapterStatePasses=1;
-        return NO;
+        if (sgPendingAdapterStatePasses<required) return NO;
+        return sgCommitAdapterTransition(current);
     }
     sgPendingAdapterStatePasses++;
-    NSUInteger required=sgRequiredConfirmationPasses(sgLastObservedAdapterState,current);
     if (sgPendingAdapterStatePasses<required) return NO;
     return sgCommitAdapterTransition(current);
 }
