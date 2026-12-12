@@ -982,6 +982,9 @@ __attribute__((constructor)) static void sgInit(void) {
             snapshot[@"protectionExitCount"]=@(sgProtectionExitCount);
             snapshot[@"protectionTransition"]=sgLastProtectionTransition ?: @"";
             snapshot[@"transitionSummary"]=sgAdapterTransitionSnapshot();
+            snapshot[@"pendingState"]=sgPendingAdapterState==NSUIntegerMax ? @"none" : SGSoda22AdapterHealthStateName(sgPendingAdapterState);
+            snapshot[@"pendingPasses"]=@(sgPendingAdapterStatePasses);
+            snapshot[@"normalConfirmationPasses"]=@(SGAdapterNormalConfirmationPasses);
             return snapshot;
         });
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
