@@ -27,6 +27,9 @@ static BOOL pref(NSString *key,BOOL fallback) {
 BOOL SGThemeEnabled(NSString *key) {
     return pref(@"SodaGlass.enabled",YES) && pref(@"SodaGlass.modulesEnabled",YES) && pref([@"SodaGlass.module." stringByAppendingString:key],YES);
 }
+static BOOL componentPref(NSString *key) {
+    return pref([@"SodaGlass.component." stringByAppendingString:key],YES);
+}
 static NSInteger style(void) {
     id value=[NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"];
     NSInteger selected=[value isKindOfClass:NSNumber.class] ? [value integerValue] : 2;
@@ -111,12 +114,12 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
     // Soda 22.0.0: explicit runtime/binary-confirmed surfaces only.
     if (v22) {
         // Discovery's SwiftUI SearchBar is the actual floating search surface.
-        if (SGSodaSurfaceForClassName(className)==SGSodaSurfaceSearch && r.size.height>=30 && r.size.height<=52) return @"search";
-        // Real compact actions confirmed in the 1.0.18 device graph.
-        if (SGSodaSurfaceForClassName(className)==SGSodaSurfaceButton && sgClassIs(n,@"BNSceneContract.BNCollectButton") && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
+        if (componentPref(@"search") && SGSodaSurfaceForClassName(className)==SGSodaSurfaceSearch && r.size.height>=30 && r.size.height<=52) return @"search";
+        // Real compact actions confirmed in the device graph.
+        if (componentPref(@"collect") && SGSodaSurfaceForClassName(className)==SGSodaSurfaceButton && sgClassIs(n,@"BNSceneContract.BNCollectButton") && r.size.width>=30 && r.size.width<=100 && r.size.height>=24 && r.size.height<=48) return @"buttons";
         if ([n containsString:@"bnuser21librarycellplaybutton"] && r.size.width>=28 && r.size.width<=48 && r.size.height>=28 && r.size.height<=48) return @"buttons";
         // PageItemCell is eligible only as a top paging chip. Never glass video/content cells.
-        if (sgClassIs(n,@"DanceUIParchment.PageItemCell") && r.size.height>=36 && r.size.height<=50 &&
+        if (componentPref(@"pageTabs") && sgClassIs(n,@"DanceUIParchment.PageItemCell") && r.size.height>=36 && r.size.height<=50 &&
             r.size.width>=36 && r.size.width<=180 && CGRectGetMinY(r)>=90 && CGRectGetMaxY(r)<=170) return @"buttons";
         // 22.0.0 confirmed compact interactive surfaces from the device graph.
         // These rules are deliberately geometry + ancestry constrained: content cards remain untouched.
@@ -128,12 +131,13 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
         // Me page: only compact descendants of the navigation host may receive individual glass.
         for (UIView *p=v.superview;p && p!=w;p=p.superview) {
             NSString *pn=NSStringFromClass(p.class).lowercaseString;
-            if (sgClassIs(pn,@"BNUser.MeNaviBar") && r.size.width<=64 && r.size.height<=48) return @"buttons";
+            if (componentPref(@"profileActions") && sgClassIs(pn,@"BNUser.MeNaviBar") && r.size.width<=64 && r.size.height<=48) return @"buttons";
         }
         // Settings 22.0.0: confirmed row/switch hosts may receive their own glass.
-        if (sgClassIs(n,@"BNUser.SettingSwitchView") && r.size.width>=38 && r.size.width<=52 &&
+        if (componentPref(@"settingsSwitch") && sgClassIs(n,@"BNUser.SettingSwitchView") && r.size.width>=38 && r.size.width<=52 &&
             r.size.height>=22 && r.size.height<=32) return @"settings";
-        if ((sgClassIs(n,@"BNUser.SettingArrowCell") || sgClassIs(n,@"BNUser.SettingSwitchCell") ||
+        if (componentPref(@"settingsRows") &&
+            (sgClassIs(n,@"BNUser.SettingArrowCell") || sgClassIs(n,@"BNUser.SettingSwitchCell") ||
              sgClassIs(n,@"_TtC6BNUser16SettingArrowCell") || sgClassIs(n,@"_TtC6BNUser17SettingSwitchCell")) &&
             r.size.width>=260 && r.size.height>=38 && r.size.height<=88) return @"settings";
         if (sgClassIs(n,@"BNUser.SettingSectionHeaderView")) return nil;
@@ -142,19 +146,35 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
 
         // Binary/runtime-confirmed Me navigation host. Keep the geometry narrow enough
         // to avoid turning arbitrary full-screen containers into glass.
-        if (surface==SGSodaSurfaceNavigation &&
+        if (componentPref(@"navigation") && surface==SGSodaSurfaceNavigation &&
             r.size.width>=w.bounds.size.width*0.55 && r.size.height>=36 && r.size.height<=120)
             return @"navigation";
 
         // The 22.0.0 device graph confirms BNPlayInterface.BNPlayIndicatorView as the
         // persistent compact player surface (84x60 in the captured iPhone layout).
-        if ([className isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"] &&
+        if (componentPref(@"miniPlayer") && [className isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"] &&
             r.size.width>=60 && r.size.width<=180 && r.size.height>=44 && r.size.height<=90)
             return @"playback";
 
+        // Semantically confirmed playback sub-surfaces. Keep cells/containers opt-in
+        // because these can occupy large content areas.
+        if (componentPref(@"lyrics") &&
+            ([className isEqualToString:@"BNPlay.ShortLyricCell"] || [className isEqualToString:@"_TtC6BNPlay14ShortLyricCell"]) &&
+            r.size.height>=24 && r.size.height<=180) return @"playback";
+        if (componentPref(@"comments") &&
+            ([className isEqualToString:@"BNPlay.BNFeaturedCommentCell"] || [className isEqualToString:@"_TtC6BNPlay21BNFeaturedCommentCell"]) &&
+            r.size.height>=36 && r.size.height<=220) return @"playback";
+        if (componentPref(@"playTitle") &&
+            ([className isEqualToString:@"BNPlay.BNPlaySongtabTitleView"] || [className isEqualToString:@"BNPlay.SongTabTitleView"] ||
+             [className isEqualToString:@"_TtC6BNPlay22BNPlaySongtabTitleView"] || [className isEqualToString:@"_TtC6BNPlay16SongTabTitleView"]) &&
+            r.size.height>=24 && r.size.height<=100) return @"playback";
+        if (componentPref(@"listenVideo") &&
+            ([className isEqualToString:@"BNPlay.ListenVideoNestedCollectionView"] || [className isEqualToString:@"_TtC6BNPlay31ListenVideoNestedCollectionView"]) &&
+            r.size.width>=w.bounds.size.width*0.75 && r.size.height>=120) return @"playback";
+
         // Give compact controls inside the confirmed mini-player their own material.
         for (UIView *p=v.superview;p && p!=w;p=p.superview) {
-            if ([NSStringFromClass(p.class) isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"]) {
+            if (componentPref(@"miniControls") && [NSStringFromClass(p.class) isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"]) {
                 if ([v isKindOfClass:UIControl.class] && r.size.width>=24 && r.size.width<=72 &&
                     r.size.height>=24 && r.size.height<=72) return @"buttons";
                 if ([className isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView21CircularSongCoverView"] &&
