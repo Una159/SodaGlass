@@ -277,7 +277,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 9; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?5:section==7?4:2;
+    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?6:section==7?4:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于"][section];
@@ -459,11 +459,20 @@ static NSUInteger SGImportConfiguration(NSString *json) {
                         detail:[NSString stringWithFormat:@"Soda22 · %@ · %@",SGAdapterHealthSummary(),SGProtectionMode()?@"保护模式已启用":@"正常运行"]
                         symbol:SGProtectionMode()?@"exclamationmark.shield":@"waveform.path.ecg"];
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
+        } else if(path.row==3){
+            NSDictionary *snapshot=SGAdapterHealthSnapshot();
+            NSString *transition=snapshot[@"protectionTransition"];
+            NSNumber *enters=snapshot[@"protectionEnterCount"], *exits=snapshot[@"protectionExitCount"];
+            NSString *detail=[NSString stringWithFormat:@"进入 %@ 次 · 恢复 %@ 次 · %@",
+                              enters ?: @0,exits ?: @0,
+                              [transition isKindOfClass:NSString.class] && transition.length ? transition : @"暂无切换记录"];
+            cell=[self baseCell:@"保护与恢复记录" detail:detail symbol:@"arrow.triangle.2.circlepath"];
+            cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else {
             NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
             NSArray *details=@[@"查看五标签点击转发、UIControl action、动态标题、收藏/播放/评论排序等识别状态",@"复制当前页面与已记录页面的组件诊断日志"];
             NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
-            NSUInteger i=path.row-3;
+            NSUInteger i=path.row-4;
             cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
             cell.selectionStyle=UITableViewCellSelectionStyleDefault;
             if(path.row==3) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
@@ -494,10 +503,10 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if(path.section==6 && path.row==3){
+    if(path.section==6 && path.row==4){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
-    } else if(path.section==6 && path.row==4){
+    } else if(path.section==6 && path.row==5){
         SGDiagnosticsCopy(self.hostWindow);
     } else if(path.section==7 && path.row==0){
         NSString *json=SGConfigurationJSON();
