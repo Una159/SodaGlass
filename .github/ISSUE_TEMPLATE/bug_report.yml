@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a SodaGlass crash, layout regression, or feature failure
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: validation
+    attributes:
+      label: Validation stage
+      options:
+        - Runtime/device issue
+        - Build/package issue
+        - UI/layout issue
+        - Settings/control-center issue
+    validations:
+      required: true
+  - type: input
+    id: soda
+    attributes:
+      label: Soda Music version
+      placeholder: "22.0.0"
+    validations:
+      required: true
+  - type: input
+    id: ios
+    attributes:
+      label: iOS version
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Describe the actual result and the expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Navigate to ...
+        3. Enable ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: SodaGlass diagnostics
+      description: Paste only relevant diagnostics and remove personal information before posting.
