@@ -81,6 +81,7 @@ static NSArray<NSString *> *SGManagedPreferenceKeys(void) {
     NSMutableArray<NSString *> *keys=[NSMutableArray arrayWithArray:@[
         @"SodaGlass.enabled",@"SodaGlass.modulesEnabled",@"SodaGlass.instantGlass",
         @"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy",
+        @"SodaGlass.migration.nativeGlassDefault.v1",
         @"SodaGlass.material",@"SodaGlass.globalRadius",@"SodaGlass.globalAlpha",
         @"SodaGlass.radius",@"SodaGlass.alpha",@"SodaGlass.inset",@"SodaGlass.lift",
         @"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"
