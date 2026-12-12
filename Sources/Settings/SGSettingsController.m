@@ -390,9 +390,9 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         cell.accessoryView=sw;
     } else if(path.section==3){
         if(path.row==0){
-            cell=[self baseCell:@"材质风格" detail:@"标准 / 通透 / 磨砂" symbol:@"circle.lefthalf.filled"];
-            UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"标准",@"通透",@"磨砂"]];
-            seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"]?:@2) integerValue]));
+            cell=[self baseCell:@"材质风格" detail:@"原生玻璃（默认） / 通透玻璃 / UIKit 磨砂回退" symbol:@"circle.lefthalf.filled"];
+            UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"原生",@"通透",@"磨砂"]];
+            seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"]?:@0) integerValue]));
             [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView=seg;
         } else {
