@@ -61,6 +61,29 @@ Sources/
 
 Detailed module boundaries and integration rules are documented in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Project lifecycle
+
+SodaGlass is maintained as a long-lived compatibility project, not as a one-off visual patch.
+
+- **Current / productization:** complete the control center, confirmed component switches, immediate dynamic-glass loading, reversible state, diagnostics, configuration management and release validation.
+- **Mid term / stable adaptation:** maintain compatibility evidence, adapter health checks, regression scenarios and fail-closed fallbacks as Soda Music changes internal UI.
+- **Long term / maintainability:** keep host-version adapters isolated, preserve stable preference schemas, reduce monolithic hook ownership and make new Soda Music versions cheaper to support.
+- **Maintenance / release:** prioritize compatibility, crashes, layout regressions and performance before new features.
+
+See [ROADMAP.md](ROADMAP.md) for lifecycle details and [COMPATIBILITY.md](COMPATIBILITY.md) for the validation matrix.
+
+## Open source and maintenance
+
+Repository: https://github.com/Una159/SodaGlass
+
+- Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Compatibility policy: [COMPATIBILITY.md](COMPATIBILITY.md)
+- Security and privacy: [SECURITY.md](SECURITY.md)
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+
+Bug reports and compatibility reports should use the repository issue templates so that Soda Music version, iOS version, runtime evidence and reproduction steps are recorded consistently.
+
 ## Build
 
 Requirements:
