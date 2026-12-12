@@ -910,6 +910,7 @@ static const NSTimeInterval SGForegroundRefreshInterval = 5.0;
 static void sgMaintenanceTick(void) {
     BOOL recovered=sgObserveProtectionTransition();
     BOOL protectedMode=sgProtectionMode();
+    SGThemeSetRuntimeSuspended(protectedMode);
     for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
         UITabBar *bar=proxy.hostBar;
         if (!bar || SGTabBarFeatureProxyBar(bar)!=proxy) {
@@ -1000,7 +1001,9 @@ __attribute__((constructor)) static void sgInit(void) {
         });
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
         SGDiagnosticsConfigureRuntime(^BOOL(UIView *view, UIWindow *window) { return sgVisibleIn(view,window); }, ^BOOL(UIView *view) { return sgIsESTabBar(view); }, ^NSUInteger(UIView *view) { return [view isKindOfClass:UITabBar.class] ? SGNativeTabBarSelectedIndex((UITabBar *)view) : NSNotFound; }, ^UIView *(UIView *view) { return objc_getAssociatedObject(view,&sgGlass); });
-        SGThemeInstall(); SGThemeRefresh();
+        SGThemeInstall();
+        SGThemeSetRuntimeSuspended(sgProtectionMode());
+        SGThemeRefresh();
         [NSTimer scheduledTimerWithTimeInterval:SGProxyMaintenanceInterval repeats:YES block:^(__unused NSTimer *timer){
             sgMaintenanceTick();
         }];
