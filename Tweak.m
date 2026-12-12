@@ -70,11 +70,19 @@ static NSHashTable<UITabBar *> *sgProxies;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
 static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
 static SGSoda22AdapterHealthState sgAdapterState(void) { return SGSoda22AdapterHealthStateCurrent(); }
+static NSString *sgHostVersion(void) {
+    id value=NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+    return [value isKindOfClass:NSString.class] ? value : @"";
+}
+static BOOL sgSupportedHostVersion(void) { return [sgHostVersion() isEqualToString:@"22.0.0"]; }
 static BOOL sgProtectionMode(void) {
+    if (!sgSupportedHostVersion()) return YES;
     SGSoda22AdapterHealthState state=sgAdapterState();
     return state==SGSoda22AdapterHealthStateDegraded || state==SGSoda22AdapterHealthStateUnsupported;
 }
 static NSString *sgProtectionReason(void) {
+    if (!sgSupportedHostVersion())
+        return [NSString stringWithFormat:@"宿主版本 %@ 未经 Soda22 Adapter 验证",sgHostVersion().length?sgHostVersion():@"未知"];
     SGSoda22AdapterHealthState state=sgAdapterState();
     return state==SGSoda22AdapterHealthStateUnsupported ? @"Adapter 不支持当前宿主结构" :
            state==SGSoda22AdapterHealthStateDegraded ? @"Adapter 健康检查降级" : @"";
@@ -989,6 +997,9 @@ __attribute__((constructor)) static void sgInit(void) {
     SGSettingsConfigureRuntime(^(UIWindow *window){ sgRefresh(window); }, ^NSArray<NSNumber *> *{ return sgVisibleTabIndices(); }, ^NSString *(NSUInteger index){ return sgHideTabKey(index); }, ^NSDictionary<NSString *,id> *{
             NSMutableDictionary *snapshot=[SGSoda22AdapterHealthSnapshot() mutableCopy];
             snapshot[@"protectionMode"]=@(sgProtectionMode());
+            snapshot[@"hostVersion"]=sgHostVersion();
+            snapshot[@"supportedHostVersion"]=@(sgSupportedHostVersion());
+            snapshot[@"protectionReason"]=sgProtectionReason();
             snapshot[@"protectionEnterCount"]=@(sgProtectionEnterCount);
             snapshot[@"protectionExitCount"]=@(sgProtectionExitCount);
             snapshot[@"protectionTransition"]=sgLastProtectionTransition ?: @"";
