@@ -65,7 +65,7 @@ static NSString *SGAdapterHealthSummary(void) {
 static NSString *SGCompatibilityLevel(void) {
     if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"未验证宿主版本";
     if (![SGAdapterHealthSummary() isEqualToString:@"Healthy"]) return @"结构检查中";
-    return @"Stable · Soda22";
+    return @"Runtime Verified · Soda22";
 }
 static BOOL SGProtectionMode(void) {
     id runtime=SGAdapterHealthSnapshot()[@"protectionMode"];
@@ -76,7 +76,7 @@ static BOOL SGProtectionMode(void) {
 }
 static NSString *SGValidationStage(void) {
     if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"Unsupported / Unverified";
-    if ([SGAdapterHealthSummary() isEqualToString:@"Healthy"]) return @"Runtime structure verified";
+    if ([SGAdapterHealthSummary() isEqualToString:@"Healthy"]) return @"Runtime verified · awaiting device acceptance";
     if ([SGAdapterHealthSummary() isEqualToString:@"Waiting"]) return @"Build verified · waiting for host";
     return @"Protection mode";
 }
