@@ -80,8 +80,11 @@ BOOL SGSodaIsPriorityDiagnosticClass(NSString *name) {
 }
 
 SGSodaPlaybackRole SGSodaPlaybackRoleForClassName(NSString *name) {
-    // Only binary/runtime-confirmed semantic roles belong here. Generic BNPlay
-    // classes remain playback surfaces but are not treated as player containers.
+    // Runtime evidence on Soda 22.0.0 / iOS 27.3 confirms BNPlayIndicatorView
+    // is the compact mini-player host: visible 184x60 and present across playback/settings scenes.
+    // Its full-screen BNPlayIndicatorContainerView parent is intentionally NOT promoted.
+    if ([name isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"])
+        return SGSodaPlaybackRoleCompact;
     if ([name isEqualToString:@"BNPlay.ShortLyricCell"] || [name isEqualToString:@"_TtC6BNPlay14ShortLyricCell"])
         return SGSodaPlaybackRoleLyrics;
     if ([name isEqualToString:@"BNPlay.BNFeaturedCommentCell"] || [name isEqualToString:@"_TtC6BNPlay21BNFeaturedCommentCell"])
