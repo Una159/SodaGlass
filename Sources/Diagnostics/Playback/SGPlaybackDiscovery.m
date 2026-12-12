@@ -28,6 +28,9 @@ static SGPlaybackHostRole SGSuggestRole(UIView *view) {
     // Geometry is evidence only, never enough to activate a hook.
     CGFloat h=CGRectGetHeight(view.bounds), w=CGRectGetWidth(view.bounds);
     if (view.window && w>200 && h>=40 && h<=130) return SGPlaybackHostRoleCompact;
+    // A UIWindow-level full-screen overlay/container is infrastructure, not a Full player host.
+    // Keep it observable, but do not let geometry alone promote it as Full evidence.
+    if (view.superview && [view.superview isKindOfClass:UIWindow.class]) return SGPlaybackHostRoleUnknown;
     if (view.window && w>250 && h>=300) return SGPlaybackHostRoleFull;
     return SGPlaybackHostRoleUnknown;
 }
