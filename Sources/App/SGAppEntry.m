@@ -2,6 +2,8 @@
 #import "../Settings/SGSettingsController.h"
 #import <objc/runtime.h>
 
+static char SGEntryControllerKey;
+
 @interface SGAppSettingsEntry : NSObject
 - (void)installNavigationEntryForController:(UIViewController *)controller;
 - (void)openFromNavigationItem:(UIBarButtonItem *)item;
@@ -25,11 +27,8 @@
 }
 
 - (void)openFromNavigationItem:(UIBarButtonItem *)item {
-    UIResponder *responder=item.customView ?: (UIResponder *)item.target;
-    while (responder && ![responder isKindOfClass:UIViewController.class])
-        responder=responder.nextResponder;
-    if ([responder isKindOfClass:UIViewController.class])
-        [self presentSettingsFromController:(UIViewController *)responder];
+    UIViewController *controller=objc_getAssociatedObject(item,&SGEntryControllerKey);
+    [self presentSettingsFromController:controller];
 }
 
 - (void)installNavigationEntryForController:(UIViewController *)controller {
@@ -48,6 +47,7 @@
         entry.target=self;
         entry.action=@selector(openFromNavigationItem:);
     }
+    objc_setAssociatedObject(entry,&SGEntryControllerKey,controller,OBJC_ASSOCIATION_ASSIGN);
     entry.accessibilityLabel=@"SodaGlass 设置";
 }
 
