@@ -48,7 +48,8 @@ static NSString *miniControlRole(UIControl *control) {
 }
 static NSInteger style(void) {
     id value=[NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"];
-    NSInteger selected=[value isKindOfClass:NSNumber.class] ? [value integerValue] : 2;
+    // Default to the native glass-backed standard material. Style 2 remains an explicit blur fallback.
+    NSInteger selected=[value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
     return MAX(0,MIN(2,selected));
 }
 static CGFloat number(NSString *key,CGFloat fallback,CGFloat lo,CGFloat hi) {
@@ -59,10 +60,12 @@ static CGFloat number(NSString *key,CGFloat fallback,CGFloat lo,CGFloat hi) {
 }
 UIVisualEffect *SGThemeEffect(void) {
     Class cls=NSClassFromString(@"UIGlassEffect"); SEL make=NSSelectorFromString(@"effectWithStyle:");
-    if (style()!=2 && [cls respondsToSelector:make]) {
-        UIVisualEffect *eff=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,make,style());
+    NSInteger selected=style();
+    if (selected!=2 && [cls respondsToSelector:make]) {
+        UIVisualEffect *eff=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,make,selected);
         if (eff) return eff;
     }
+    // Fail closed to UIKit's supported material when UIGlassEffect is unavailable or the user selects fallback.
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
 }
 @interface SGThemeState : NSObject
