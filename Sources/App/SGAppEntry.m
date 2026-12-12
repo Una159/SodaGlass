@@ -6,11 +6,13 @@
 static IMP SGOriginalSettingsDidAppear;
 static SGAppSettingsEntry *SGSettingsEntry;
 
-static char SGEntryControllerKey;\nstatic char SGEntryFallbackButtonKey;
+static char SGEntryControllerKey;
+static char SGEntryFallbackButtonKey;
 
 @interface SGAppSettingsEntry : NSObject
 - (void)installNavigationEntryForController:(UIViewController *)controller;
-- (void)openFromNavigationItem:(UIBarButtonItem *)item;\n- (void)openFromFallbackButton:(UIButton *)button;
+- (void)openFromNavigationItem:(UIBarButtonItem *)item;
+- (void)openFromFallbackButton:(UIButton *)button;
 @end
 
 @implementation SGAppSettingsEntry
@@ -35,6 +37,11 @@ static char SGEntryControllerKey;\nstatic char SGEntryFallbackButtonKey;
     [self presentSettingsFromController:controller];
 }
 
+- (void)openFromFallbackButton:(UIButton *)button {
+    UIViewController *controller=objc_getAssociatedObject(button,&SGEntryControllerKey);
+    [self presentSettingsFromController:controller];
+}
+
 - (void)installNavigationEntryForController:(UIViewController *)controller {
     if (!controller || !controller.isViewLoaded || !controller.view.window) return;
 
@@ -44,7 +51,10 @@ static char SGEntryControllerKey;\nstatic char SGEntryFallbackButtonKey;
         if ([item.title isEqualToString:@"SodaGlass"]) { entry=item; break; }
     }
     if (!entry) {
-        entry=[[UIBarButtonItem alloc] initWithTitle:@"SodaGlass" style:UIBarButtonItemStylePlain target:self action:@selector(openFromNavigationItem:)];
+        entry=[[UIBarButtonItem alloc] initWithTitle:@"SodaGlass"
+                                               style:UIBarButtonItemStylePlain
+                                              target:self
+                                              action:@selector(openFromNavigationItem:)];
         [items addObject:entry];
         controller.navigationItem.rightBarButtonItems=items;
     } else {
@@ -66,10 +76,9 @@ static char SGEntryControllerKey;\nstatic char SGEntryFallbackButtonKey;
     if (!fallback) {
         fallback=[UIButton buttonWithType:UIButtonTypeSystem];
         fallback.translatesAutoresizingMaskIntoConstraints=NO;
-        fallback.layer.cornerRadius=16.0;
+        fallback.layer.cornerRadius=17.0;
         fallback.layer.cornerCurve=kCACornerCurveContinuous;
         fallback.backgroundColor=[UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.92];
-        fallback.contentEdgeInsets=UIEdgeInsetsMake(7.0,12.0,7.0,12.0);
         [fallback setTitle:@"SodaGlass" forState:UIControlStateNormal];
         fallback.titleLabel.font=[UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
         [fallback addTarget:self action:@selector(openFromFallbackButton:) forControlEvents:UIControlEventTouchUpInside];
@@ -78,7 +87,8 @@ static char SGEntryControllerKey;\nstatic char SGEntryFallbackButtonKey;
         [NSLayoutConstraint activateConstraints:@[
             [fallback.topAnchor constraintEqualToAnchor:controller.view.safeAreaLayoutGuide.topAnchor constant:8.0],
             [fallback.trailingAnchor constraintEqualToAnchor:controller.view.safeAreaLayoutGuide.trailingAnchor constant:-14.0],
-            [fallback.heightAnchor constraintGreaterThanOrEqualToConstant:32.0]
+            [fallback.widthAnchor constraintGreaterThanOrEqualToConstant:88.0],
+            [fallback.heightAnchor constraintEqualToConstant:34.0]
         ]];
         objc_setAssociatedObject(controller,&SGEntryFallbackButtonKey,fallback,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
