@@ -8,9 +8,10 @@
     "versions": [
       {
         "version": "22.0.0",
-        "status": "stable",
+        "status": "supported-baseline",
         "adapter": "Soda22",
-        "runtimeValidation": "required"
+        "runtimeValidation": "required",
+        "deviceAcceptance": "pending"
       }
     ]
   },
@@ -29,11 +30,13 @@
     "build-verified",
     "structure-verified",
     "runtime-verified",
+    "device-accepted",
     "stable"
   ],
   "policy": {
     "buildSuccessDoesNotImplyRuntimeCompatibility": true,
     "failClosedOnStructuralMismatch": true,
-    "preserveNativeInteraction": true
+    "preserveNativeInteraction": true,
+    "stableRequiresDeviceAcceptance": true
   }
 }
