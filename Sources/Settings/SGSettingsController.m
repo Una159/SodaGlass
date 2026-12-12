@@ -39,14 +39,75 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
              @"textformat",@"video"];
 }
 
+
+static NSUInteger SGEnabledComponentCount(void) {
+    NSUInteger count=0;
+    for (NSString *key in SGComponentKeys())
+        if (SGPrefBool([@"SodaGlass.component." stringByAppendingString:key],YES)) count++;
+    return count;
+}
+static NSString *SGHostVersion(void) {
+    NSString *v=NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+    return [v isKindOfClass:NSString.class] && v.length ? v : @"未知";
+}
+static NSArray<NSString *> *SGManagedPreferenceKeys(void) {
+    NSMutableArray<NSString *> *keys=[NSMutableArray arrayWithArray:@[
+        @"SodaGlass.enabled",@"SodaGlass.modulesEnabled",@"SodaGlass.instantGlass",
+        @"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy",
+        @"SodaGlass.material",@"SodaGlass.globalRadius",@"SodaGlass.globalAlpha",
+        @"SodaGlass.radius",@"SodaGlass.alpha",@"SodaGlass.inset",@"SodaGlass.lift",
+        @"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"
+    ]];
+    for (NSString *key in SGComponentKeys()) [keys addObject:[@"SodaGlass.component." stringByAppendingString:key]];
+    for (NSUInteger i=0;i<5;i++) [keys addObject:SGSettingsHideTabKey(i)];
+    return keys;
+}
+static NSDictionary *SGExportConfiguration(void) {
+    NSMutableDictionary *prefs=[NSMutableDictionary dictionary];
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    for (NSString *key in SGManagedPreferenceKeys()) {
+        id value=[defaults objectForKey:key];
+        if ([value isKindOfClass:NSNumber.class] || [value isKindOfClass:NSString.class]) prefs[key]=value;
+    }
+    return @{
+        @"schema": @1,
+        @"plugin": @"SodaGlass",
+        @"pluginVersion": SGPluginVersion ?: @"",
+        @"hostVersion": SGHostVersion(),
+        @"preferences": prefs
+    };
+}
+static NSString *SGConfigurationJSON(void) {
+    NSData *data=[NSJSONSerialization dataWithJSONObject:SGExportConfiguration() options:NSJSONWritingPrettyPrinted error:nil];
+    return data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+}
+static NSUInteger SGImportConfiguration(NSString *json) {
+    NSData *data=[json dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data) return 0;
+    NSDictionary *root=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    NSDictionary *prefs=[root isKindOfClass:NSDictionary.class] ? root[@"preferences"] : nil;
+    if (![prefs isKindOfClass:NSDictionary.class]) return 0;
+    NSSet *allowed=[NSSet setWithArray:SGManagedPreferenceKeys()];
+    NSUInteger applied=0;
+    for (NSString *key in prefs) {
+        id value=prefs[key];
+        if (![allowed containsObject:key] || ![value isKindOfClass:NSNumber.class]) continue;
+        [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
+        applied++;
+    }
+    return applied;
+}
+
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
 @property(nonatomic,strong) UIButton *persistentCloseButton;
+@property(nonatomic,strong) NSMutableDictionary<NSNumber *,UILabel *> *parameterValueLabels;
 @end
 @implementation SGSettingsController
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title=@"SodaGlass";
+    self.parameterValueLabels=[NSMutableDictionary dictionary];
+    self.title=@"SodaGlass 控制中心";
     self.view.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.separatorInset=UIEdgeInsetsMake(0,54,0,16);
@@ -125,40 +186,51 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 
 - (void)setupStudioHeader {
     CGFloat width=MAX(self.view.bounds.size.width, UIScreen.mainScreen.bounds.size.width);
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,104)];
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,132)];
     header.backgroundColor=UIColor.clearColor;
 
-    UIView *content=[[UIView alloc] initWithFrame:CGRectMake(20,22,MAX(0,width-40),72)];
+    UIView *content=[[UIView alloc] initWithFrame:CGRectMake(20,22,MAX(0,width-40),100)];
     content.autoresizingMask=UIViewAutoresizingFlexibleWidth;
     content.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
-    content.layer.cornerRadius=18.0;
+    content.layer.cornerRadius=20.0;
     content.layer.cornerCurve=kCACornerCurveContinuous;
+    content.layer.borderWidth=0.5;
+    content.layer.borderColor=[UIColor.separatorColor colorWithAlphaComponent:.18].CGColor;
 
     UIImageView *icon=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"drop.fill"]];
     icon.tintColor=UIColor.systemBlueColor;
     icon.contentMode=UIViewContentModeScaleAspectFit;
-    icon.frame=CGRectMake(16,18,34,34);
+    icon.frame=CGRectMake(16,16,34,34);
     [content addSubview:icon];
 
-    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(62,13,content.bounds.size.width-150,24)];
+    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(62,11,content.bounds.size.width-150,24)];
     title.autoresizingMask=UIViewAutoresizingFlexibleWidth;
     title.text=@"SodaGlass";
     title.textColor=UIColor.labelColor;
     title.font=[UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
     [content addSubview:title];
 
-    UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(62,39,content.bounds.size.width-150,18)];
+    UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(62,35,content.bounds.size.width-150,18)];
     status.autoresizingMask=UIViewAutoresizingFlexibleWidth;
-    status.text=[NSString stringWithFormat:@"v%@ · %@",SGPluginVersion,SGPrefBool(@"SodaGlass.enabled",YES)?@"已启用":@"已停用"];
+    status.text=[NSString stringWithFormat:@"v%@ · 汽水 %@ · %@",SGPluginVersion,SGHostVersion(),SGPrefBool(@"SodaGlass.enabled",YES)?@"运行中":@"已停用"];
     status.textColor=UIColor.secondaryLabelColor;
     status.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     [content addSubview:status];
+
+    UILabel *summary=[[UILabel alloc] initWithFrame:CGRectMake(16,64,content.bounds.size.width-32,22)];
+    summary.autoresizingMask=UIViewAutoresizingFlexibleWidth;
+    summary.text=[NSString stringWithFormat:@"已启用组件 %lu/%lu  ·  即时加载 %@",
+                  (unsigned long)SGEnabledComponentCount(),(unsigned long)SGComponentKeys().count,
+                  SGPrefBool(@"SodaGlass.instantGlass",YES)?@"开启":@"关闭"];
+    summary.textColor=UIColor.secondaryLabelColor;
+    summary.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    [content addSubview:summary];
 
     UISwitch *master=[UISwitch new];
     master.tag=0;
     master.on=SGPrefBool(@"SodaGlass.enabled",YES);
     [master addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
-    master.center=CGPointMake(content.bounds.size.width-42,content.bounds.size.height/2.0);
+    master.center=CGPointMake(content.bounds.size.width-42,34);
     master.autoresizingMask=UIViewAutoresizingFlexibleLeftMargin;
     [content addSubview:master];
 
@@ -176,12 +248,12 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
     }
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 8; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 9; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?2:2;
+    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?3:section==7?4:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总控与加载",@"界面独立控件",@"播放独立控件",@"玻璃参数",@"底栏标签",@"界面精简",@"诊断",@"维护"][section];
+    return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于"][section];
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if(section==0) return @"总开关关闭时所有玻璃效果停止；即时加载默认开启，用于动态标题和复用控件。";
@@ -189,7 +261,8 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
     if(section==2) return @"播放页按真实控件拆分，封面、控制按钮、歌词、评论和标题互不绑定。";
     if(section==4) return @"隐藏后剩余标签自动重排，至少保留一个入口。";
     if(section==5) return @"仅改变显示状态，不删除任何数据。";
-    if(section==6) return @"诊断工具只读取运行时状态，不改变宿主数据。";
+    if(section==6) return @"运行状态为只读信息；诊断工具不会修改宿主数据。";
+    if(section==7) return @"导入仅接受 SodaGlass 白名单配置，不写入汽水音乐自身偏好。";
     return nil;
 }
 - (UITableViewCell *)baseCell:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
@@ -226,7 +299,18 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         return;
     }
     if(!key) return; [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:key];
-    if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); [self.tableView reloadData];
+    if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); [self setupStudioHeader]; [self.tableView reloadData];
+}
+- (NSString *)formattedParameterValue:(UISlider *)slider {
+    if (slider.tag==202 || slider.tag==221)
+        return [NSString stringWithFormat:@"%.0f%%",slider.value*100.0];
+    if (slider.tag==222 || slider.tag==223 || slider.tag==201 || slider.tag==220)
+        return [NSString stringWithFormat:@"%.0f pt",slider.value];
+    return [NSString stringWithFormat:@"%.1f",slider.value];
+}
+- (void)refreshParameterValue:(UISlider *)slider {
+    UILabel *label=self.parameterValueLabels[@(slider.tag)];
+    if (label) label.text=[self formattedParameterValue:slider];
 }
 - (void)parameter:(UIControl *)sender {
     if([sender isKindOfClass:UISegmentedControl.class]){
@@ -241,6 +325,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         };
         NSString *key=keys[@(sender.tag)];
         if(key) [NSUserDefaults.standardUserDefaults setFloat:((UISlider *)sender).value forKey:key];
+        [self refreshParameterValue:(UISlider *)sender];
     }
     if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh();
 }
@@ -294,14 +379,23 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
             NSArray *tags=@[@201,@202,@220,@221,@222,@223];
             NSUInteger i=path.row-1;
             cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
-            UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,140,36)];
+            UIView *accessory=[[UIView alloc] initWithFrame:CGRectMake(0,0,170,44)];
+            UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,128,44)];
             slider.tag=[tags[i] integerValue];
             slider.minimumValue=[mins[i] floatValue];
             slider.maximumValue=[maxs[i] floatValue];
             slider.value=SGPrefFloat(keys[i],[defaults[i] floatValue],slider.minimumValue,slider.maximumValue);
             slider.continuous=NO;
             [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView=slider;
+            UILabel *value=[[UILabel alloc] initWithFrame:CGRectMake(132,0,38,44)];
+            value.font=[UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
+            value.textColor=UIColor.secondaryLabelColor;
+            value.textAlignment=NSTextAlignmentRight;
+            [accessory addSubview:slider];
+            [accessory addSubview:value];
+            self.parameterValueLabels[@(slider.tag)]=value;
+            [self refreshParameterValue:slider];
+            cell.accessoryView=accessory;
         }
     } else if(path.section==4){
         NSArray *titles=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"隐藏我的"];
@@ -322,48 +416,85 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==6){
-        NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
-        NSArray *details=@[@"查看五标签点击转发、UIControl action、动态标题、收藏/播放/评论排序等识别状态",@"复制当前页面与已记录页面的组件诊断日志"];
-        NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
+        if(path.row==0){
+            NSString *detail=[NSString stringWithFormat:@"组件 %@/%lu · 即时加载 %@ · 宿主 %@",
+                              @(SGEnabledComponentCount()),(unsigned long)SGComponentKeys().count,
+                              SGPrefBool(@"SodaGlass.instantGlass",YES)?@"开启":@"关闭",SGHostVersion()];
+            cell=[self baseCell:@"当前运行状态" detail:detail symbol:@"checkmark.circle"];
+            cell.selectionStyle=UITableViewCellSelectionStyleNone;
+        } else {
+            NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
+            NSArray *details=@[@"查看五标签点击转发、UIControl action、动态标题、收藏/播放/评论排序等识别状态",@"复制当前页面与已记录页面的组件诊断日志"];
+            NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
+            NSUInteger i=path.row-1;
+            cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
+            cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+            if(path.row==1) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+        }
+    } else if(path.section==7){
+        NSArray *titles=@[@"复制配置 JSON",@"从剪贴板导入配置",@"重置外观参数",@"恢复全部默认设置"];
+        NSArray *details=@[@"导出当前 SodaGlass 白名单配置",@"验证 JSON 后只导入插件自身偏好",@"保留功能开关，仅恢复材质、圆角、透明度与底栏几何",@"清除全部 SodaGlass 自定义配置"];
+        NSArray *symbols=@[@"square.and.arrow.up",@"square.and.arrow.down",@"paintbrush",@"arrow.counterclockwise"];
         cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
-        if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+        if(path.row>=2) cell.textLabel.textColor=path.row==3?UIColor.systemRedColor:UIColor.labelColor;
     } else {
-        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass"
-                    detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.25 · 汽水音乐 22.0.0"
-                    symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"];
-        if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
+        NSArray *titles=@[@"关于 SodaGlass",@"兼容性"];
+        NSArray *details=@[[NSString stringWithFormat:@"版本 %@ · 模块化 Liquid Glass 运行时",SGPluginVersion],
+                           [NSString stringWithFormat:@"当前宿主 %@ · 目标汽水音乐 22.0.0",SGHostVersion()]];
+        NSArray *symbols=@[@"info.circle",@"checkmark.shield"];
+        cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
+        cell.selectionStyle=UITableViewCellSelectionStyleNone;
     }
     if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"];
     return cell;
 }
+- (void)refreshAfterConfigurationChange {
+    if(self.hostWindow) SGSettingsRefresh(self.hostWindow);
+    SGThemeRefresh();
+    [self setupStudioHeader];
+    [self.tableView reloadData];
+}
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if(path.section==6 && path.row==0){
+    if(path.section==6 && path.row==1){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
-    } else if(path.section==6 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
-    else if(path.section==7 && path.row==0){
-        // A single accidental tap must not discard all user configuration.
-        UIAlertController *confirmation=[UIAlertController alertControllerWithTitle:@"恢复默认设置"
+    } else if(path.section==6 && path.row==2){
+        SGDiagnosticsCopy(self.hostWindow);
+    } else if(path.section==7 && path.row==0){
+        NSString *json=SGConfigurationJSON();
+        if(json.length) UIPasteboard.generalPasteboard.string=json;
+        UIAlertController *a=[UIAlertController alertControllerWithTitle:@"配置已复制" message:@"SodaGlass 配置 JSON 已复制到剪贴板。" preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+    } else if(path.section==7 && path.row==1){
+        NSString *json=UIPasteboard.generalPasteboard.string;
+        NSUInteger applied=SGImportConfiguration(json ?: @"");
+        UIAlertController *a=[UIAlertController alertControllerWithTitle:applied?@"配置已导入":@"无法导入"
+            message:applied?[NSString stringWithFormat:@"已应用 %lu 项 SodaGlass 配置。",(unsigned long)applied]:@"剪贴板中没有有效的 SodaGlass 配置 JSON。"
+            preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+        if(applied) [self refreshAfterConfigurationChange];
+    } else if(path.section==7 && path.row==2){
+        for(NSString *key in @[@"SodaGlass.material",@"SodaGlass.globalRadius",@"SodaGlass.globalAlpha",
+                                @"SodaGlass.radius",@"SodaGlass.alpha",@"SodaGlass.inset",@"SodaGlass.lift"])
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        [self refreshAfterConfigurationChange];
+    } else if(path.section==7 && path.row==3){
+        UIAlertController *confirmation=[UIAlertController alertControllerWithTitle:@"恢复全部默认设置"
             message:@"将清除 SodaGlass 的全部自定义配置，汽水音乐自身设置不会受到影响。"
             preferredStyle:UIAlertControllerStyleAlert];
-        [confirmation addAction:[UIAlertAction actionWithTitle:@"取消"
-            style:UIAlertActionStyleCancel handler:nil]];
+        [confirmation addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         __weak typeof(self) weakSelf=self;
-        [confirmation addAction:[UIAlertAction actionWithTitle:@"恢复默认"
-            style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [confirmation addAction:[UIAlertAction actionWithTitle:@"恢复默认" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
             __strong typeof(weakSelf) strongSelf=weakSelf;
-            if (!strongSelf) return;
-            NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
-            for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
-                if ([key hasPrefix:SGPreferencePrefix]) [defaults removeObjectForKey:key];
-            }
+            if(!strongSelf) return;
+            for(NSString *key in NSUserDefaults.standardUserDefaults.dictionaryRepresentation.allKeys)
+                if([key hasPrefix:SGPreferencePrefix]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
             SGThemeReset();
-            if(strongSelf.hostWindow) SGSettingsRefresh(strongSelf.hostWindow);
-            SGThemeRefresh();
-            [strongSelf setupStudioHeader];
-            [strongSelf.tableView reloadData];
+            [strongSelf refreshAfterConfigurationChange];
         }]];
         [self presentViewController:confirmation animated:YES completion:nil];
     }
