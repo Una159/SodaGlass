@@ -85,7 +85,15 @@ static NSUInteger sgPendingAdapterStatePasses=0;
 static NSUInteger sgProtectionEnterCount=0;
 static NSUInteger sgProtectionExitCount=0;
 static NSString *sgLastProtectionTransition=@"尚未发生保护状态切换";
-static const NSUInteger SGAdapterNormalConfirmationPasses=2;
+static const NSUInteger SGAdapterRecoveryConfirmationPasses=2;
+static const NSUInteger SGAdapterWaitingConfirmationPasses=3;
+
+static NSUInteger sgRequiredConfirmationPasses(SGSoda22AdapterHealthState from, SGSoda22AdapterHealthState to) {
+    if (to==SGSoda22AdapterHealthStateDegraded || to==SGSoda22AdapterHealthStateUnsupported) return 1;
+    if (from==SGSoda22AdapterHealthStateHealthy && to==SGSoda22AdapterHealthStateWaiting)
+        return SGAdapterWaitingConfirmationPasses;
+    return SGAdapterRecoveryConfirmationPasses;
+}
 
 static NSString *sgAdapterTransitionSnapshot(void) {
     NSString *pending=sgPendingAdapterState==NSUIntegerMax ? @"none" : SGSoda22AdapterHealthStateName(sgPendingAdapterState);
@@ -136,7 +144,8 @@ static BOOL sgObserveProtectionTransition(void) {
         return NO;
     }
     sgPendingAdapterStatePasses++;
-    if (sgPendingAdapterStatePasses<SGAdapterNormalConfirmationPasses) return NO;
+    NSUInteger required=sgRequiredConfirmationPasses(sgLastObservedAdapterState,current);
+    if (sgPendingAdapterStatePasses<required) return NO;
     return sgCommitAdapterTransition(current);
 }
 static BOOL sgTabEnabled(void) { return SGThemeEnabled(@"tab"); }
@@ -984,7 +993,8 @@ __attribute__((constructor)) static void sgInit(void) {
             snapshot[@"transitionSummary"]=sgAdapterTransitionSnapshot();
             snapshot[@"pendingState"]=sgPendingAdapterState==NSUIntegerMax ? @"none" : SGSoda22AdapterHealthStateName(sgPendingAdapterState);
             snapshot[@"pendingPasses"]=@(sgPendingAdapterStatePasses);
-            snapshot[@"normalConfirmationPasses"]=@(SGAdapterNormalConfirmationPasses);
+            snapshot[@"normalConfirmationPasses"]=@(sgPendingAdapterState==NSUIntegerMax ? 0 :
+                sgRequiredConfirmationPasses(sgLastObservedAdapterState,sgPendingAdapterState));
             return snapshot;
         });
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
