@@ -3,6 +3,10 @@
 
 static NSMutableDictionary<NSString *,NSMutableDictionary<NSString *,NSNumber *> *> *SGSceneClasses;
 static NSMutableDictionary<NSString *,NSNumber *> *SGSceneVisits;
+static NSSet<NSString *> *SGPreviousVisibleClasses;
+static NSString *SGPreviousScene;
+static NSMutableDictionary<NSString *,NSNumber *> *SGFullEntryEvidence;
+static NSMutableDictionary<NSString *,NSNumber *> *SGFullExitEvidence;
 
 static UIViewController *SGTopController(UIViewController *vc) {
     while (vc) {
@@ -28,6 +32,23 @@ void SGPlaybackSceneCapture(UIWindow *window) {
     NSString *lower=scene.lowercaseString;
     if ([lower containsString:@"sgsettings"] || [lower containsString:@"settingviewcontroller"]) return;
     SGSceneVisits[scene]=@([SGSceneVisits[scene] unsignedIntegerValue]+1);
+
+    NSMutableSet<NSString *> *visibleNow=[NSMutableSet set];
+    for (SGPlaybackCandidate *candidate in SGPlaybackDiscoveryCandidates())
+        if (candidate.lastSeenPass==candidate.observationPasses && candidate.lastPassVisible)
+            [visibleNow addObject:candidate.className];
+
+    if (!SGFullEntryEvidence) { SGFullEntryEvidence=[NSMutableDictionary dictionary]; SGFullExitEvidence=[NSMutableDictionary dictionary]; }
+    if (SGPreviousVisibleClasses && SGPreviousScene && ![SGPreviousScene isEqualToString:scene]) {
+        NSMutableSet *entered=[visibleNow mutableCopy]; [entered minusSet:SGPreviousVisibleClasses];
+        NSMutableSet *exited=[SGPreviousVisibleClasses mutableCopy]; [exited minusSet:visibleNow];
+        for (NSString *name in entered)
+            SGFullEntryEvidence[name]=@([SGFullEntryEvidence[name] unsignedIntegerValue]+1);
+        for (NSString *name in exited)
+            SGFullExitEvidence[name]=@([SGFullExitEvidence[name] unsignedIntegerValue]+1);
+    }
+    SGPreviousVisibleClasses=[visibleNow copy]; SGPreviousScene=[scene copy];
+
     NSMutableDictionary *counts=SGSceneClasses[scene];
     if (!counts) { counts=[NSMutableDictionary dictionary]; SGSceneClasses[scene]=counts; }
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
@@ -65,10 +86,21 @@ NSString *SGPlaybackSceneReport(void) {
         if (n>=2) [shared addObject:[NSString stringWithFormat:@"%@:%lu scenes",name,(unsigned long)n]];
         else [exclusive addObject:name];
     }
-    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n",
+    NSMutableArray *transitionEvidence=[NSMutableArray array];
+    NSMutableSet *transitionNames=[NSMutableSet setWithArray:SGFullEntryEvidence.allKeys];
+    [transitionNames addObjectsFromArray:SGFullExitEvidence.allKeys];
+    for (NSString *name in transitionNames) {
+        NSUInteger entered=[SGFullEntryEvidence[name] unsignedIntegerValue];
+        NSUInteger exited=[SGFullExitEvidence[name] unsignedIntegerValue];
+        if (entered || exited)
+            [transitionEvidence addObject:[NSString stringWithFormat:@"%@ +%lu/-%lu",name,(unsigned long)entered,(unsigned long)exited]];
+    }
+    [transitionEvidence sortUsingSelector:@selector(compare:)];
+    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n页面切换差分=%@\n",
         [rows componentsJoinedByString:@"\n"],
         shared.count?[shared componentsJoinedByString:@", "]:@"暂无",
-        exclusive.count?[exclusive componentsJoinedByString:@", "]:@"暂无"];
+        exclusive.count?[exclusive componentsJoinedByString:@", "]:@"暂无",
+        transitionEvidence.count?[transitionEvidence componentsJoinedByString:@", "]:@"暂无"];
 }
 
 NSUInteger SGPlaybackSceneSpreadForClassName(NSString *className) {
