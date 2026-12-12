@@ -5,7 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 typedef void (^SGSettingsRefreshHandler)(UIWindow *window);
 typedef NSArray<NSNumber *> * _Nonnull (^SGSettingsVisibleTabsProvider)(void);
 typedef NSString * _Nonnull (^SGSettingsHideTabKeyProvider)(NSUInteger index);
-typedef NSString * _Nonnull (^SGSettingsCompatibilityProvider)(void);
+typedef NSDictionary<NSString *,id> * _Nonnull (^SGSettingsCompatibilityProvider)(void);
 
 FOUNDATION_EXPORT void SGSettingsConfigureRuntime(SGSettingsRefreshHandler refreshHandler,
                                                   SGSettingsVisibleTabsProvider visibleTabsProvider,
