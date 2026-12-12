@@ -1,6 +1,7 @@
 #import "SGSoda22AdapterHealth.h"
 #import "SGSoda22Adapter.h"
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 
 NSString *SGSoda22AdapterHealthReport(void) {
     NSMutableArray *mapped=[NSMutableArray array], *missing=[NSMutableArray array], *invalid=[NSMutableArray array];
