@@ -12,6 +12,8 @@ static NSMutableDictionary *counts;
 static NSString *lastReport=@"尚未进行全局扫描";
 static BOOL running,queued,installed;
 static IMP originalAppear;
+static NSMapTable<Class,NSValue *> *instantLayoutIMPs;
+static NSMapTable<Class,NSValue *> *instantMoveIMPs;
 NSArray<NSString *> *SGThemeKeys(void) {
     if (!keys) keys=@[@"tab",@"navigation",@"search",@"playback",@"cards",@"menus",@"lists",@"settings",@"buttons"];
     return keys;
@@ -403,6 +405,92 @@ static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,
     if (module && [states objectForKey:v]) return;
     for (UIView *c in [v.subviews copy]) walk(c,w,budget,mutations,depth+1);
 }
+
+static BOOL instantEnabled(void) { return pref(@"SodaGlass.instantGlass",YES); }
+
+static void applyImmediate(UIView *view) {
+    if (!instantEnabled() || !view || !view.window || ![NSThread isMainThread]) return;
+    UIWindow *window=view.window;
+    if (window.hidden || window.windowScene.activationState!=UISceneActivationStateForegroundActive || !visible(view,window)) return;
+    if (!states) states=[NSMapTable weakToStrongObjectsMapTable];
+    NSString *module=moduleFor(view,window);
+    SGThemeState *state=[states objectForKey:view];
+    if (state && (![state.module isEqual:module] || !SGThemeEnabled(state.module))) {
+        restore(view,state);
+        state=nil;
+    }
+    if (!module || !SGThemeEnabled(module)) return;
+    NSUInteger mutationBudget=1;
+    apply(view,module,&mutationBudget);
+}
+
+static IMP instantOriginalIMP(id object, NSMapTable<Class,NSValue *> *table) {
+    for (Class cls=object_getClass(object); cls; cls=class_getSuperclass(cls)) {
+        NSValue *value=[table objectForKey:cls];
+        if (value) return value.pointerValue;
+    }
+    return NULL;
+}
+
+static void instantLayout(id self, SEL cmd) {
+    IMP original=instantOriginalIMP(self,instantLayoutIMPs);
+    if (original) ((void(*)(id,SEL))original)(self,cmd);
+    applyImmediate((UIView *)self);
+}
+
+static void instantMove(id self, SEL cmd) {
+    IMP original=instantOriginalIMP(self,instantMoveIMPs);
+    if (original) ((void(*)(id,SEL))original)(self,cmd);
+    applyImmediate((UIView *)self);
+}
+
+static void hookInstantClass(Class cls) {
+    if (!cls || ![cls isSubclassOfClass:UIView.class]) return;
+    Method layout=class_getInstanceMethod(cls,@selector(layoutSubviews));
+    if (layout) {
+        IMP old=method_getImplementation(layout);
+        const char *types=method_getTypeEncoding(layout);
+        class_addMethod(cls,@selector(layoutSubviews),old,types);
+        Method own=class_getInstanceMethod(cls,@selector(layoutSubviews));
+        IMP ownIMP=method_getImplementation(own);
+        if (ownIMP!=(IMP)instantLayout) {
+            [instantLayoutIMPs setObject:[NSValue valueWithPointer:ownIMP] forKey:cls];
+            class_replaceMethod(cls,@selector(layoutSubviews),(IMP)instantLayout,types);
+        }
+    }
+    Method move=class_getInstanceMethod(cls,@selector(didMoveToWindow));
+    if (move) {
+        IMP old=method_getImplementation(move);
+        const char *types=method_getTypeEncoding(move);
+        class_addMethod(cls,@selector(didMoveToWindow),old,types);
+        Method own=class_getInstanceMethod(cls,@selector(didMoveToWindow));
+        IMP ownIMP=method_getImplementation(own);
+        if (ownIMP!=(IMP)instantMove) {
+            [instantMoveIMPs setObject:[NSValue valueWithPointer:ownIMP] forKey:cls];
+            class_replaceMethod(cls,@selector(didMoveToWindow),(IMP)instantMove,types);
+        }
+    }
+}
+
+static void installInstantHooks(void) {
+    instantLayoutIMPs=[NSMapTable strongToStrongObjectsMapTable];
+    instantMoveIMPs=[NSMapTable strongToStrongObjectsMapTable];
+    NSArray<NSString *> *names=@[
+        @"DanceUIParchment.PageItemCell",
+        @"BNPlayInterface.BNPlayIndicatorView",
+        @"_TtCC15BNPlayInterface19BNPlayIndicatorView21CircularSongCoverView",
+        @"BNPlay.ShortLyricCell", @"_TtC6BNPlay14ShortLyricCell",
+        @"BNPlay.BNFeaturedCommentCell", @"_TtC6BNPlay21BNFeaturedCommentCell",
+        @"BNPlay.BNPlaySongtabTitleView", @"_TtC6BNPlay22BNPlaySongtabTitleView",
+        @"BNPlay.SongTabTitleView", @"_TtC6BNPlay16SongTabTitleView",
+        @"BNUser.SettingArrowCell", @"_TtC6BNUser16SettingArrowCell",
+        @"BNUser.SettingSwitchCell", @"_TtC6BNUser17SettingSwitchCell",
+        @"BNUser.SettingSwitchView",
+        @"BNSceneContract.BNCollectButton"
+    ];
+    for (NSString *name in names) hookInstantClass(NSClassFromString(name));
+}
+
 void SGThemeRefresh(void) {
     if (![NSThread isMainThread] || running) return;
     running=YES;
@@ -449,11 +537,12 @@ static void appeared(UIViewController *vc,SEL cmd,BOOL animated) {
 }
 void SGThemeInstall(void) {
     if (installed) return; installed=YES;
+    installInstantHooks();
     Method m=class_getInstanceMethod(UIViewController.class,@selector(viewDidAppear:));
     if (m) { originalAppear=method_getImplementation(m); method_setImplementation(m,(IMP)appeared); }
 }
 void SGThemeReset(void) {
     for (NSString *key in SGThemeKeys()) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass.module." stringByAppendingString:key]];
-    for (NSString *key in @[@"material",@"globalRadius",@"globalAlpha"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
+    for (NSString *key in @[@"material",@"globalRadius",@"globalAlpha",@"instantGlass"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"SodaGlass." stringByAppendingString:key]];
     for (UIView *v in states.keyEnumerator.allObjects) restore(v,[states objectForKey:v]);
 }
