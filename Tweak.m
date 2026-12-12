@@ -811,6 +811,51 @@ static void sgRefresh(UIView *v) {
 }
 @end
 static SGDebug *debugger;
+static const NSTimeInterval SGProxyMaintenanceInterval = 1.5;
+static const NSTimeInterval SGForegroundRefreshInterval = 5.0;
+
+static void sgMaintenanceTick(void) {
+    for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
+        UITabBar *bar=proxy.hostBar;
+        if (!bar || SGTabBarFeatureProxyBar(bar)!=proxy) {
+            // An orphan or replaced proxy must not outlive its host-owned instance.
+            [proxy removeFromSuperview];
+            continue;
+        }
+        if (!sgVisibleIn(bar,bar.window) || !bar.window || bar.window!=proxy.window || bar.superview!=proxy.superview) {
+            sgRestoreProxy(bar); continue;
+        }
+        if (SGTabBarFeatureProxyIsActive(bar) && sgBarVisible(bar)) {
+            NSString *problem=SGTabBarFeatureProxyPresentationProblem(proxy,bar);
+            if (problem) { sgProxyFail(bar,problem); sgScheduleESTab(bar); }
+            else sgAlignProxyGlass(bar,proxy);
+        }
+    }
+    static CFTimeInterval lastThemeScan=0;
+    if (CACurrentMediaTime()-lastThemeScan>=5.0) {
+        lastThemeScan=CACurrentMediaTime();
+        UIWindow *active=nil;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (scene.activationState!=UISceneActivationStateForegroundActive || ![scene isKindOfClass:UIWindowScene.class]) continue;
+            for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow && !w.hidden) { active=w; break; }
+            if (active) break;
+        }
+        if (active && sgEnabled()) {
+            SGPlaybackDiscoveryObserveTree(active);
+            SGPlaybackSceneCapture(active);
+            SGPlaybackStateRefresh();
+            SGPlaybackTransitionRefresh();
+            SGPlaybackPresentationRefresh();
+            SGChromeEnvironmentObserve(active);
+            SGChromePolicyRefresh(active);
+            SGChromeLayoutApply(active,SGChromePolicyRecommendedLift());
+            SGPlaybackHealthObserve(active);
+            [debugger capture:active];
+        } else SGThemeRefresh();
+    }
+    // No periodic media metadata accesses in the stability build.
+
+}
 __attribute__((constructor)) static void sgInit(void) {
     if (![[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.soda.music"]) return;
     Method windowEvent=class_getInstanceMethod(UIWindow.class,@selector(sendEvent:));
@@ -842,46 +887,8 @@ __attribute__((constructor)) static void sgInit(void) {
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
         SGDiagnosticsConfigureRuntime(^BOOL(UIView *view, UIWindow *window) { return sgVisibleIn(view,window); }, ^BOOL(UIView *view) { return sgIsESTabBar(view); }, ^NSUInteger(UIView *view) { return [view isKindOfClass:UITabBar.class] ? SGNativeTabBarSelectedIndex((UITabBar *)view) : NSNotFound; }, ^UIView *(UIView *view) { return objc_getAssociatedObject(view,&sgGlass); });
         SGThemeInstall(); SGThemeRefresh();
-        [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer){
-            for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
-                UITabBar *bar=proxy.hostBar;
-                if (!bar || SGTabBarFeatureProxyBar(bar)!=proxy) {
-                    // An orphan or replaced proxy must not outlive its host-owned instance.
-                    [proxy removeFromSuperview];
-                    continue;
-                }
-                if (!sgVisibleIn(bar,bar.window) || !bar.window || bar.window!=proxy.window || bar.superview!=proxy.superview) {
-                    sgRestoreProxy(bar); continue;
-                }
-                if (SGTabBarFeatureProxyIsActive(bar) && sgBarVisible(bar)) {
-                    NSString *problem=SGTabBarFeatureProxyPresentationProblem(proxy,bar);
-                    if (problem) { sgProxyFail(bar,problem); sgScheduleESTab(bar); }
-                    else sgAlignProxyGlass(bar,proxy);
-                }
-            }
-            static CFTimeInterval lastThemeScan=0;
-            if (CACurrentMediaTime()-lastThemeScan>=3.0) {
-                lastThemeScan=CACurrentMediaTime();
-                UIWindow *active=nil;
-                for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-                    if (scene.activationState!=UISceneActivationStateForegroundActive || ![scene isKindOfClass:UIWindowScene.class]) continue;
-                    for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow && !w.hidden) { active=w; break; }
-                    if (active) break;
-                }
-                if (active && sgEnabled()) {
-                    SGPlaybackDiscoveryObserveTree(active);
-                    SGPlaybackSceneCapture(active);
-                    SGPlaybackStateRefresh();
-                    SGPlaybackTransitionRefresh();
-                    SGPlaybackPresentationRefresh();
-                    SGChromeEnvironmentObserve(active);
-                    SGChromePolicyRefresh(active);
-                    SGChromeLayoutApply(active,SGChromePolicyRecommendedLift());
-                    SGPlaybackHealthObserve(active);
-                    [debugger capture:active];
-                } else SGThemeRefresh();
-            }
-            // No periodic media metadata accesses in the stability build.
+        [NSTimer scheduledTimerWithTimeInterval:SGProxyMaintenanceInterval repeats:YES block:^(__unused NSTimer *timer){
+            sgMaintenanceTick();
         }];
         SGAppInstallSettingsEntry();
     });
