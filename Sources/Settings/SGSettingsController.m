@@ -120,7 +120,7 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?3:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?6:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"快捷控制",@"页面组件",@"材质与动画",@"底栏",@"隐藏与精简",@"高级工具",@"关于与维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if(section==0) return @"常用开关；插件总开关位于顶部。";
@@ -147,9 +147,21 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
     NSString *key=nil;
     if(sender.tag<3) key=@[@"SodaGlass.enabled",@"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy"][sender.tag];
     else if(sender.tag==99) key=@"SodaGlass.modulesEnabled";
+    else if(sender.tag==90) key=@"SodaGlass.module.playback";
+    else if(sender.tag==91) key=@"SodaGlass.module.buttons";
+    else if(sender.tag==92) key=@"SodaGlass.module.navigation";
+    else if(sender.tag==93) key=@"SodaGlass.module.search";
     else if(sender.tag>=100 && sender.tag<100+SGThemeKeys().count) key=[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[sender.tag-100]];
     else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
     else if(sender.tag>=400 && sender.tag<405){ NSUInteger i=sender.tag-400; if(sender.on && SGSettingsVisibleTabs().count<=1){ sender.on=NO; return; } key=SGSettingsHideTabKey(i); }
+    if(sender.tag==92) {
+        [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:@"SodaGlass.module.navigation"];
+        [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:@"SodaGlass.module.search"];
+        if(self.hostWindow) SGSettingsRefresh(self.hostWindow);
+        SGThemeRefresh();
+        [self.tableView reloadData];
+        return;
+    }
     if(!key) return; [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:key];
     if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); [self.tableView reloadData];
 }
@@ -164,11 +176,22 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell=nil;
     if(path.section==0){
-        NSUInteger i=path.row; NSArray *titles=@[@"底栏透明化",@"悬浮液态玻璃",@"页面组件适配"]; NSArray *details=@[@"清理原始底色并保留布局",@"整块原生玻璃 + 原始按钮 + 选中 Lens",@"按已确认组件规则应用效果"]; NSArray *symbols=@[@"rectangle.bottomthird.inset.filled",@"drop.fill",@"square.3.layers.3d"];
-        cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
+        NSArray *titles=@[@"全局液态玻璃",@"底栏透明化",@"悬浮底栏玻璃",@"迷你播放器玻璃",@"独立控制按钮玻璃",@"顶部导航与搜索"];
+        NSArray *details=@[@"总开关：启用已确认原生组件的 Liquid Glass",@"清理底栏原始底色并保留宿主布局",@"整块原生玻璃 + 原始按钮 + 选中 Lens",@"适配已确认的 BNPlayIndicatorView 迷你播放器",@"播放器与页面中的确认按钮单独玻璃化",@"分别控制已确认的导航栏和搜索控件"];
+        NSArray *symbols=@[@"sparkles",@"rectangle.bottomthird.inset.filled",@"drop.fill",@"waveform",@"circle.grid.2x2.fill",@"magnifyingglass"];
+        cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
         UISwitch *sw=[UISwitch new];
-        if(i<2){ sw.tag=i+1; NSString *key=i==0?@"SodaGlass.tabTransparent":@"SodaGlass.experimentalProxy"; sw.on=SGPrefBool(key,i==0); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
-        else { sw.tag=99; sw.on=SGPrefBool(@"SodaGlass.modulesEnabled",YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; }
+        if(path.row==0){ sw.tag=99; sw.on=SGPrefBool(@"SodaGlass.modulesEnabled",YES); }
+        else if(path.row==1){ sw.tag=1; sw.on=SGPrefBool(@"SodaGlass.tabTransparent",YES); }
+        else if(path.row==2){ sw.tag=2; sw.on=SGPrefBool(@"SodaGlass.experimentalProxy",YES); }
+        else if(path.row==3){ sw.tag=90; sw.on=SGPrefBool(@"SodaGlass.module.playback",YES); }
+        else if(path.row==4){ sw.tag=91; sw.on=SGPrefBool(@"SodaGlass.module.buttons",YES); }
+        else {
+            BOOL nav=SGPrefBool(@"SodaGlass.module.navigation",YES);
+            BOOL search=SGPrefBool(@"SodaGlass.module.search",YES);
+            sw.tag=92; sw.on=nav&&search;
+        }
+        [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==1){
         cell=[self baseCell:SGThemeTitles()[path.row] detail:@"跟随当前页面自动识别并应用" symbol:@"square.3.layers.3d"]; UISwitch *sw=[UISwitch new]; sw.tag=100+path.row; sw.on=SGPrefBool([@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
