@@ -12,6 +12,11 @@ static void SGEnsureDiscovery(void) {
     dispatch_once(&SGDiscoveryOnce, ^{ SGCandidates=[NSMutableDictionary dictionary]; });
 }
 
+static BOOL SGListenVideoSpecificName(NSString *name) {
+    NSString *s=name.lowercaseString;
+    return [s containsString:@"listenvideo"];
+}
+
 static BOOL SGInterestingPlaybackName(NSString *name) {
     NSString *s=name.lowercaseString;
     if (!s.length) return NO;
@@ -67,6 +72,10 @@ static NSString *SGChildSummary(UIView *view) {
 static void SGRecordView(UIView *view) {
     NSString *name=NSStringFromClass(view.class);
     SGPlaybackHostRole role=SGSuggestRole(view);
+    BOOL listenVideoSpecific=SGListenVideoSpecificName(name);
+    // Listen Video owns full-size playback surfaces, but they are not the generic Full player.
+    // Keep them observable as playback components while excluding them from generic Full promotion.
+    if (listenVideoSpecific && role==SGPlaybackHostRoleFull) role=SGPlaybackHostRoleUnknown;
     if (!SGInterestingPlaybackName(name) && SGSodaSurfaceForClassName(name)!=SGSodaSurfacePlayback) return;
     SGPlaybackCandidateConfidence confidence=SGConfidence(view,role);
     @synchronized (SGCandidates) {
