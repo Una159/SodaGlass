@@ -140,15 +140,20 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
     }
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?6:section==1?SGComponentKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"快捷控制",@"已确认组件",@"材质与动画",@"底栏",@"隐藏与精简",@"高级工具",@"关于与维护"][section]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 8; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return section==0?3:section==1?8:section==2?5:section==3?3:section==4?5:section==5?3:section==6?2:2;
+}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    return @[@"全局",@"界面组件",@"播放相关",@"材质与动画",@"底栏",@"隐藏与精简",@"诊断工具",@"关于与维护"][section];
+}
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if(section==0) return @"常用开关；插件总开关位于顶部。";
-    if(section==1) return @"只对已识别的原生组件应用效果。";
-    if(section==3) return @"隐藏后剩余标签自动重排，至少保留一个入口。";
-    if(section==4) return @"仅改变显示状态，不删除任何数据。";
-    if(section==5) return @"诊断工具不会改变宿主数据。";
+    if(section==0) return @"顶部为插件总开关；这里控制全局玻璃和底栏玻璃基础能力。";
+    if(section==1) return @"每个开关对应一个已确认的汽水音乐原生界面组件。";
+    if(section==2) return @"播放相关组件单独控制，避免整页套用同一种材质。";
+    if(section==4) return @"隐藏后剩余标签自动重排，至少保留一个入口。";
+    if(section==5) return @"仅改变显示状态，不删除任何数据。";
+    if(section==6) return @"诊断工具只读取运行时状态，不改变宿主数据。";
     return nil;
 }
 - (UITableViewCell *)baseCell:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
@@ -197,51 +202,95 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell=nil;
     if(path.section==0){
-        NSArray *titles=@[@"全局液态玻璃",@"底栏透明化",@"悬浮底栏玻璃",@"迷你播放器玻璃",@"独立控制按钮玻璃",@"顶部导航与搜索"];
-        NSArray *details=@[@"总开关：启用已确认原生组件的 Liquid Glass",@"清理底栏原始底色并保留宿主布局",@"整块原生玻璃 + 原始按钮 + 选中 Lens",@"适配已确认的 BNPlayIndicatorView 迷你播放器",@"播放器与页面中的确认按钮单独玻璃化",@"分别控制已确认的导航栏和搜索控件"];
-        NSArray *symbols=@[@"sparkles",@"rectangle.bottomthird.inset.filled",@"drop.fill",@"waveform",@"circle.grid.2x2.fill",@"magnifyingglass"];
+        NSArray *titles=@[@"全局液态玻璃",@"底栏透明化",@"悬浮底栏玻璃"];
+        NSArray *details=@[@"启用所有已确认组件的 Liquid Glass",@"清理原始底栏底色并保留宿主布局",@"原生底栏整体玻璃 + 原始按钮 + 选中 Lens"];
+        NSArray *symbols=@[@"sparkles",@"rectangle.bottomthird.inset.filled",@"drop.fill"];
         cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
         UISwitch *sw=[UISwitch new];
         if(path.row==0){ sw.tag=99; sw.on=SGPrefBool(@"SodaGlass.modulesEnabled",YES); }
         else if(path.row==1){ sw.tag=1; sw.on=SGPrefBool(@"SodaGlass.tabTransparent",YES); }
-        else if(path.row==2){ sw.tag=2; sw.on=SGPrefBool(@"SodaGlass.experimentalProxy",YES); }
-        else if(path.row==3){ sw.tag=90; sw.on=SGPrefBool(@"SodaGlass.module.playback",YES); }
-        else if(path.row==4){ sw.tag=91; sw.on=SGPrefBool(@"SodaGlass.module.buttons",YES); }
-        else {
-            BOOL nav=SGPrefBool(@"SodaGlass.module.navigation",YES);
-            BOOL search=SGPrefBool(@"SodaGlass.module.search",YES);
-            sw.tag=92; sw.on=nav&&search;
-        }
+        else { sw.tag=2; sw.on=SGPrefBool(@"SodaGlass.experimentalProxy",YES); }
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==1){
-        cell=[self baseCell:SGComponentTitles()[path.row] detail:SGComponentDetails()[path.row] symbol:SGComponentSymbols()[path.row]];
+        NSArray<NSNumber *> *indices=@[@2,@3,@4,@5,@6,@7,@8,@0];
+        NSUInteger componentIndex=indices[path.row].unsignedIntegerValue;
+        cell=[self baseCell:SGComponentTitles()[componentIndex] detail:SGComponentDetails()[componentIndex] symbol:SGComponentSymbols()[componentIndex]];
         UISwitch *sw=[UISwitch new];
-        sw.tag=500+path.row;
-        sw.on=SGPrefBool([@"SodaGlass.component." stringByAppendingString:SGComponentKeys()[path.row]],YES);
+        sw.tag=500+componentIndex;
+        sw.on=SGPrefBool([@"SodaGlass.component." stringByAppendingString:SGComponentKeys()[componentIndex]],YES);
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==2){
-        if(path.row==0){ cell=[self baseCell:@"材质风格" detail:@"标准 / 通透 / 磨砂" symbol:@"circle.lefthalf.filled"]; UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"标准",@"通透",@"磨砂"]]; seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"]?:@2) integerValue])); [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=seg; }
-        else { cell=[self baseCell:path.row==1?@"全局圆角":@"全局不透明度" detail:path.row==1?@"控制材质容器圆角":@"控制材质透明程度" symbol:path.row==1?@"square.roundedbottom":@"circle.dotted"]; UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,140,36)]; slider.tag=200+path.row; slider.minimumValue=path.row==1?8:.4; slider.maximumValue=path.row==1?48:1; slider.value=SGPrefFloat(path.row==1?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha",path.row==1?24:1,slider.minimumValue,slider.maximumValue); slider.continuous=NO; [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=slider; }
+        NSArray<NSNumber *> *indices=@[@1,@9,@10,@11,@12];
+        NSUInteger componentIndex=indices[path.row].unsignedIntegerValue;
+        cell=[self baseCell:SGComponentTitles()[componentIndex] detail:SGComponentDetails()[componentIndex] symbol:SGComponentSymbols()[componentIndex]];
+        UISwitch *sw=[UISwitch new];
+        sw.tag=500+componentIndex;
+        sw.on=SGPrefBool([@"SodaGlass.component." stringByAppendingString:SGComponentKeys()[componentIndex]],YES);
+        [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView=sw;
     } else if(path.section==3){
-        NSArray *titles=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"隐藏我的"]; cell=[self baseCell:titles[path.row] detail:@"隐藏后其余标签自动重排" symbol:@"rectangle.bottomthird.inset.filled"]; UISwitch *sw=[UISwitch new]; sw.tag=400+path.row; sw.on=SGPrefBool(SGSettingsHideTabKey(path.row),NO); sw.enabled=sw.on||SGSettingsVisibleTabs().count>1; [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+        if(path.row==0){
+            cell=[self baseCell:@"材质风格" detail:@"标准 / 通透 / 磨砂" symbol:@"circle.lefthalf.filled"];
+            UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"标准",@"通透",@"磨砂"]];
+            seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"]?:@2) integerValue]));
+            [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView=seg;
+        } else {
+            cell=[self baseCell:path.row==1?@"全局圆角":@"全局不透明度"
+                        detail:path.row==1?@"控制玻璃容器圆角":@"控制玻璃材质透明程度"
+                        symbol:path.row==1?@"square.roundedbottom":@"circle.dotted"];
+            UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,140,36)];
+            slider.tag=200+path.row;
+            slider.minimumValue=path.row==1?8:.4;
+            slider.maximumValue=path.row==1?48:1;
+            slider.value=SGPrefFloat(path.row==1?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha",path.row==1?24:1,slider.minimumValue,slider.maximumValue);
+            slider.continuous=NO;
+            [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView=slider;
+        }
     } else if(path.section==4){
-        NSArray *titles=@[@"隐藏整个底栏",@"隐藏金币挂件",@"隐藏听歌时长卡片"]; NSArray *symbols=@[@"rectangle.slash",@"dollarsign.circle",@"clock"]; cell=[self baseCell:titles[path.row] detail:@"可随时恢复" symbol:symbols[path.row]]; UISwitch *sw=[UISwitch new]; sw.tag=300+path.row; sw.on=SGPrefBool(@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][path.row],NO); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+        NSArray *titles=@[@"隐藏发现",@"隐藏听抖音",@"隐藏音乐",@"隐藏福利",@"隐藏我的"];
+        cell=[self baseCell:titles[path.row] detail:@"隐藏后其余标签自动重排" symbol:@"rectangle.bottomthird.inset.filled"];
+        UISwitch *sw=[UISwitch new];
+        sw.tag=400+path.row;
+        sw.on=SGPrefBool(SGSettingsHideTabKey(path.row),NO);
+        sw.enabled=sw.on||SGSettingsVisibleTabs().count>1;
+        [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView=sw;
     } else if(path.section==5){
-        NSArray *titles=@[@"组件诊断日志",@"复制完整诊断日志"]; NSArray *details=@[@"查看二进制索引、运行时组件、层级、交互与适配状态",@"复制当前页面与已记录页面的组件诊断日志"]; NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"]; cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]]; cell.selectionStyle=UITableViewCellSelectionStyleDefault; if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+        NSArray *titles=@[@"隐藏整个底栏",@"隐藏金币挂件",@"隐藏听歌时长卡片"];
+        NSArray *symbols=@[@"rectangle.slash",@"dollarsign.circle",@"clock"];
+        cell=[self baseCell:titles[path.row] detail:@"可随时恢复" symbol:symbols[path.row]];
+        UISwitch *sw=[UISwitch new];
+        sw.tag=300+path.row;
+        sw.on=SGPrefBool(@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][path.row],NO);
+        [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView=sw;
+    } else if(path.section==6){
+        NSArray *titles=@[@"组件诊断日志",@"复制完整诊断日志"];
+        NSArray *details=@[@"查看二进制索引、运行时组件、层级、交互与适配状态",@"复制当前页面与已记录页面的组件诊断日志"];
+        NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
+        cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
+        cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+        if(path.row==0) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     } else {
-        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass" detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.25 · 汽水音乐 22.0.0" symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"]; if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
+        cell=[self baseCell:path.row==0?@"恢复默认设置":@"关于 SodaGlass"
+                    detail:path.row==0?@"清除插件偏好并恢复初始状态":@"SodaGlass 1.0.25 · 汽水音乐 22.0.0"
+                    symbol:path.row==0?@"arrow.counterclockwise":@"info.circle"];
+        if(path.row==0){ cell.selectionStyle=UITableViewCellSelectionStyleDefault; cell.textLabel.textColor=UIColor.systemRedColor; }
     }
-    if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"]; if(!cell.selectionStyle) cell.selectionStyle=UITableViewCellSelectionStyleNone; return cell;
+    if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"];
+    return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if(path.section==5 && path.row==0){
+    if(path.section==6 && path.row==0){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
-    } else if(path.section==5 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
-    else if(path.section==6 && path.row==0){
+    } else if(path.section==6 && path.row==1){ SGDiagnosticsCopy(self.hostWindow); }
+    else if(path.section==7 && path.row==0){
         // A single accidental tap must not discard all user configuration.
         UIAlertController *confirmation=[UIAlertController alertControllerWithTitle:@"恢复默认设置"
             message:@"将清除 SodaGlass 的全部自定义配置，汽水音乐自身设置不会受到影响。"
