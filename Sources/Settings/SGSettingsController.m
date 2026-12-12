@@ -68,8 +68,11 @@ static NSString *SGCompatibilityLevel(void) {
     return @"Stable · Soda22";
 }
 static BOOL SGProtectionMode(void) {
+    id runtime=SGAdapterHealthSnapshot()[@"protectionMode"];
+    if ([runtime isKindOfClass:NSNumber.class]) return [runtime boolValue];
     NSString *state=SGAdapterHealthSummary();
-    return [state isEqualToString:@"Degraded"] || [state isEqualToString:@"Unsupported"];
+    return ![SGHostVersion() isEqualToString:@"22.0.0"] ||
+           [state isEqualToString:@"Degraded"] || [state isEqualToString:@"Unsupported"];
 }
 static NSString *SGValidationStage(void) {
     if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"Unsupported / Unverified";
@@ -457,7 +460,8 @@ static NSUInteger SGImportConfiguration(NSString *json) {
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else if(path.row==2){
             cell=[self baseCell:@"Adapter 健康状态"
-                        detail:[NSString stringWithFormat:@"Soda22 · %@ · %@",SGAdapterHealthSummary(),SGProtectionMode()?@"保护模式已启用":@"正常运行"]
+                        detail:[NSString stringWithFormat:@"Soda22 · %@ · %@",SGAdapterHealthSummary(),SGProtectionMode()?
+                                ([SGAdapterHealthSnapshot()[@"protectionReason"] isKindOfClass:NSString.class] ? SGAdapterHealthSnapshot()[@"protectionReason"] : @"保护模式已启用"):@"正常运行"]
                         symbol:SGProtectionMode()?@"exclamationmark.shield":@"waveform.path.ecg"];
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else if(path.row==3){
