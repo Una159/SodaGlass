@@ -80,6 +80,21 @@ static NSString *SGValidationStage(void) {
     if ([SGAdapterHealthSummary() isEqualToString:@"Waiting"]) return @"Build verified · waiting for host";
     return @"Protection mode";
 }
+static NSString *SGDeviceAcceptanceSummary(void) {
+    BOOL host=[SGHostVersion() isEqualToString:@"22.0.0"];
+    BOOL healthy=[SGAdapterHealthSummary() isEqualToString:@"Healthy"];
+    BOOL protectedMode=SGProtectionMode();
+    NSUInteger automatic=(host?1:0)+(healthy?1:0)+(!protectedMode?1:0);
+    return [NSString stringWithFormat:@"自动检查 %lu/3 · 视觉/交互 4 项待真机确认",
+            (unsigned long)automatic];
+}
+static NSString *SGDeviceAcceptanceDetail(void) {
+    BOOL host=[SGHostVersion() isEqualToString:@"22.0.0"];
+    BOOL healthy=[SGAdapterHealthSummary() isEqualToString:@"Healthy"];
+    BOOL protectedMode=SGProtectionMode();
+    return [NSString stringWithFormat:@"宿主 %@ · Adapter %@ · 保护 %@ · 待确认：底栏/导航搜索/迷你播放器/播放页交互",
+            host?@"✓":@"✗",healthy?@"✓":@"…",protectedMode?@"已启用":@"✓"];
+}
 static NSArray<NSString *> *SGManagedPreferenceKeys(void) {
     NSMutableArray<NSString *> *keys=[NSMutableArray arrayWithArray:@[
         @"SodaGlass.enabled",@"SodaGlass.modulesEnabled",@"SodaGlass.instantGlass",
@@ -281,7 +296,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 9; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?6:section==7?4:2;
+    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?7:section==7?4:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于"][section];
@@ -465,6 +480,12 @@ static NSUInteger SGImportConfiguration(NSString *json) {
                         symbol:SGProtectionMode()?@"exclamationmark.shield":@"waveform.path.ecg"];
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else if(path.row==3){
+            cell=[self baseCell:@"真机验收准备"
+                        detail:[NSString stringWithFormat:@"%@\n%@",SGDeviceAcceptanceSummary(),SGDeviceAcceptanceDetail()]
+                        symbol:@"checklist"];
+            cell.detailTextLabel.numberOfLines=3;
+            cell.selectionStyle=UITableViewCellSelectionStyleNone;
+        } else if(path.row==4){
             NSDictionary *snapshot=SGAdapterHealthSnapshot();
             NSString *transition=snapshot[@"protectionTransition"];
             NSNumber *enters=snapshot[@"protectionEnterCount"], *exits=snapshot[@"protectionExitCount"];
@@ -482,7 +503,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
             NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
             NSArray *details=@[@"查看五标签点击转发、UIControl action、动态标题、收藏/播放/评论排序等识别状态",@"复制当前页面与已记录页面的组件诊断日志"];
             NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
-            NSUInteger i=path.row-4;
+            NSUInteger i=path.row-5;
             cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
             cell.selectionStyle=UITableViewCellSelectionStyleDefault;
             if(path.row==3) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
@@ -513,10 +534,10 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if(path.section==6 && path.row==4){
+    if(path.section==6 && path.row==5){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
-    } else if(path.section==6 && path.row==5){
+    } else if(path.section==6 && path.row==6){
         SGDiagnosticsCopy(self.hostWindow);
     } else if(path.section==7 && path.row==0){
         NSString *json=SGConfigurationJSON();
