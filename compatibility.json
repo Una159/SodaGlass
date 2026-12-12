@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "project": "SodaGlass",
+  "pluginVersion": "1.0.25",
+  "host": {
+    "name": "Soda Music",
+    "bundleTarget": "SchubertAppStore",
+    "versions": [
+      {
+        "version": "22.0.0",
+        "status": "stable",
+        "adapter": "Soda22",
+        "runtimeValidation": "required"
+      }
+    ]
+  },
+  "ios": {
+    "minimum": "26.0",
+    "tested": [
+      "26.x",
+      "27.x"
+    ]
+  },
+  "architecture": [
+    "arm64"
+  ],
+  "packageScheme": "rootless",
+  "validationLevels": [
+    "build-verified",
+    "structure-verified",
+    "runtime-verified",
+    "stable"
+  ],
+  "policy": {
+    "buildSuccessDoesNotImplyRuntimeCompatibility": true,
+    "failClosedOnStructuralMismatch": true,
+    "preserveNativeInteraction": true
+  }
+}
