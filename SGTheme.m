@@ -32,6 +32,20 @@ BOOL SGThemeEnabled(NSString *key) {
 static BOOL componentPref(NSString *key) {
     return pref([@"SodaGlass.component." stringByAppendingString:key],YES);
 }
+static NSString *miniControlRole(UIControl *control) {
+    if (!control) return @"other";
+    NSMutableString *joined=[NSMutableString string];
+    for (id target in control.allTargets) {
+        NSArray<NSString *> *actions=[control actionsForTarget:target forControlEvent:UIControlEventAllEvents];
+        for (NSString *action in actions) [joined appendFormat:@" %@ ",action.lowercaseString];
+    }
+    NSString *s=joined.lowercaseString;
+    if ([s containsString:@"play"] || [s containsString:@"pause"] || [s containsString:@"toggleplay"]) return @"playPause";
+    if ([s containsString:@"next"] || [s containsString:@"skipforward"] || [s containsString:@"forward"]) return @"next";
+    if ([s containsString:@"open"] || [s containsString:@"present"] || [s containsString:@"expand"] ||
+        [s containsString:@"detail"] || [s containsString:@"player"]) return @"expand";
+    return @"other";
+}
 static NSInteger style(void) {
     id value=[NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"];
     NSInteger selected=[value isKindOfClass:NSNumber.class] ? [value integerValue] : 2;
@@ -176,11 +190,18 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
 
         // Give compact controls inside the confirmed mini-player their own material.
         for (UIView *p=v.superview;p && p!=w;p=p.superview) {
-            if (componentPref(@"miniControls") && [NSStringFromClass(p.class) isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"]) {
+            if ([NSStringFromClass(p.class) isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"]) {
                 if ([v isKindOfClass:UIControl.class] && r.size.width>=24 && r.size.width<=72 &&
-                    r.size.height>=24 && r.size.height<=72) return @"buttons";
+                    r.size.height>=24 && r.size.height<=72) {
+                    NSString *role=miniControlRole((UIControl *)v);
+                    if ([role isEqualToString:@"playPause"] && componentPref(@"miniPlayPause")) return @"buttons";
+                    if ([role isEqualToString:@"next"] && componentPref(@"miniNext")) return @"buttons";
+                    if ([role isEqualToString:@"expand"] && componentPref(@"miniExpand")) return @"buttons";
+                    if ([role isEqualToString:@"other"] && componentPref(@"miniControls")) return @"buttons";
+                }
                 if ([className isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView21CircularSongCoverView"] &&
-                    r.size.width>=36 && r.size.width<=64 && r.size.height>=36 && r.size.height<=64)
+                    r.size.width>=36 && r.size.width<=64 && r.size.height>=36 && r.size.height<=64 &&
+                    componentPref(@"miniCover"))
                     return @"buttons";
             }
         }
