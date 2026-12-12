@@ -130,18 +130,44 @@ static NSString *moduleFor(UIView *v,UIWindow *w) {
             NSString *pn=NSStringFromClass(p.class).lowercaseString;
             if (sgClassIs(pn,@"BNUser.MeNaviBar") && r.size.width<=64 && r.size.height<=48) return @"buttons";
         }
-        // Settings 22.0.0: keep frame/section/cell backgrounds native. Glass only the compact switch control host.
-        // SettingSwitchView is runtime-confirmed at 42x24; the actual UISwitch remains untouched for native interaction.
+        // Settings 22.0.0: confirmed row/switch hosts may receive their own glass.
         if (sgClassIs(n,@"BNUser.SettingSwitchView") && r.size.width>=38 && r.size.width<=52 &&
             r.size.height>=22 && r.size.height<=32) return @"settings";
-        // Arrow rows are navigation content, not standalone glass surfaces. Their cells/section headers stay native.
+        if ((sgClassIs(n,@"BNUser.SettingArrowCell") || sgClassIs(n,@"BNUser.SettingSwitchCell") ||
+             sgClassIs(n,@"_TtC6BNUser16SettingArrowCell") || sgClassIs(n,@"_TtC6BNUser17SettingSwitchCell")) &&
+            r.size.width>=260 && r.size.height>=38 && r.size.height<=88) return @"settings";
         if (sgClassIs(n,@"BNUser.SettingSectionHeaderView")) return nil;
-        // Adapter-confirmed layout/content hosts stay native. Compact button/settings
-        // surfaces are handled by the geometry-constrained rules above.
+
         SGSodaSurface surface=SGSodaSurfaceForClassName(className);
-        if (surface==SGSodaSurfaceNavigation || surface==SGSodaSurfacePageBar ||
-            surface==SGSodaSurfaceProfile || surface==SGSodaSurfacePlayback ||
-            surface==SGSodaSurfaceDiscovery || surface==SGSodaSurfaceSettings)
+
+        // Binary/runtime-confirmed Me navigation host. Keep the geometry narrow enough
+        // to avoid turning arbitrary full-screen containers into glass.
+        if (surface==SGSodaSurfaceNavigation &&
+            r.size.width>=w.bounds.size.width*0.55 && r.size.height>=36 && r.size.height<=120)
+            return @"navigation";
+
+        // The 22.0.0 device graph confirms BNPlayInterface.BNPlayIndicatorView as the
+        // persistent compact player surface (84x60 in the captured iPhone layout).
+        if ([className isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"] &&
+            r.size.width>=60 && r.size.width<=180 && r.size.height>=44 && r.size.height<=90)
+            return @"playback";
+
+        // Give compact controls inside the confirmed mini-player their own material.
+        for (UIView *p=v.superview;p && p!=w;p=p.superview) {
+            if ([NSStringFromClass(p.class) isEqualToString:@"BNPlayInterface.BNPlayIndicatorView"]) {
+                if ([v isKindOfClass:UIControl.class] && r.size.width>=24 && r.size.width<=72 &&
+                    r.size.height>=24 && r.size.height<=72) return @"buttons";
+                if ([className isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView21CircularSongCoverView"] &&
+                    r.size.width>=36 && r.size.width<=64 && r.size.height>=36 && r.size.height<=64)
+                    return @"buttons";
+            }
+        }
+
+        // Other confirmed content/layout hosts remain native until their exact visual role
+        // is verified, preventing global glass from covering scroll/content surfaces.
+        if (surface==SGSodaSurfacePageBar || surface==SGSodaSurfaceProfile ||
+            surface==SGSodaSurfacePlayback || surface==SGSodaSurfaceDiscovery ||
+            surface==SGSodaSurfaceSettings)
             return nil;
         // 22.0.0 must not fall through to broad name heuristics: they caused lists=8/buttons=7.
         return nil;
