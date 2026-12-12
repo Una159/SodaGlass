@@ -23,8 +23,11 @@ jobs:
         run: |
           package_version="$(sed -n 's/^Version: //p' control)"
           runtime_version="$(sed -n 's/^NSString \* const SGPluginVersion = @"\([^"]*\)";/\1/p' Sources/Core/SGCore.m)"
-          test -n "$package_version" && test -n "$runtime_version"
+          manifest_version="$(python3 -c 'import json; print(json.load(open("compatibility.json"))["pluginVersion"])')"
+          test -n "$package_version" && test -n "$runtime_version" && test -n "$manifest_version"
           test "$package_version" = "$runtime_version"
+          test "$runtime_version" = "$manifest_version"
+          python3 -m json.tool compatibility.json >/dev/null
           echo "SodaGlass version: $package_version"
       - name: Build package
         run: |
