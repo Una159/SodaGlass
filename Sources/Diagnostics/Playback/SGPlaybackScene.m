@@ -58,6 +58,29 @@ static void SGCollectFullRootEvidence(UIViewController *top) {
     }
 }
 
+static void SGCollectFullEvidenceInControllerTree(UIViewController *controller, NSMutableSet<NSValue *> *visited) {
+    if (!controller) return;
+    NSValue *token=[NSValue valueWithNonretainedObject:controller];
+    if ([visited containsObject:token]) return;
+    [visited addObject:token];
+
+    if ([NSStringFromClass(controller.class) isEqualToString:@"BNPlay.BNPlayContainerController"])
+        SGCollectFullRootEvidence(controller);
+
+    if (controller.presentedViewController)
+        SGCollectFullEvidenceInControllerTree(controller.presentedViewController,visited);
+    if ([controller isKindOfClass:UINavigationController.class]) {
+        for (UIViewController *child in ((UINavigationController *)controller).viewControllers)
+            SGCollectFullEvidenceInControllerTree(child,visited);
+    }
+    if ([controller isKindOfClass:UITabBarController.class]) {
+        for (UIViewController *child in ((UITabBarController *)controller).viewControllers)
+            SGCollectFullEvidenceInControllerTree(child,visited);
+    }
+    for (UIViewController *child in controller.childViewControllers)
+        SGCollectFullEvidenceInControllerTree(child,visited);
+}
+
 static void SGCollectRecommendRootEvidence(UIViewController *top) {
     if (!top || ![NSStringFromClass(top.class) isEqualToString:@"BNPlay.RecommendPageContainerViewController"]) return;
     if (!SGRecommendRootEvidence) SGRecommendRootEvidence=[NSMutableDictionary dictionary];
@@ -88,7 +111,8 @@ void SGPlaybackSceneCapture(UIWindow *window) {
     UIViewController *top=SGTopController(window.rootViewController);
     NSString *scene=top ? NSStringFromClass(top.class) : @"<no-controller>";
     SGCollectRecommendRootEvidence(top);
-    SGCollectFullRootEvidence(top);
+    NSMutableSet<NSValue *> *visitedControllers=[NSMutableSet set];
+    SGCollectFullEvidenceInControllerTree(window.rootViewController,visitedControllers);
     // Settings surfaces contain the persistent mini player but are not playback scenes.
     // Excluding them keeps Full-player scene concentration meaningful.
     NSString *lower=scene.lowercaseString;
