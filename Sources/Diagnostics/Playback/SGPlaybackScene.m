@@ -23,6 +23,10 @@ void SGPlaybackSceneCapture(UIWindow *window) {
     if (!window) return;
     if (!SGSceneClasses) { SGSceneClasses=[NSMutableDictionary dictionary]; SGSceneVisits=[NSMutableDictionary dictionary]; }
     NSString *scene=SGSceneKey(window);
+    // Settings surfaces contain the persistent mini player but are not playback scenes.
+    // Excluding them keeps Full-player scene concentration meaningful.
+    NSString *lower=scene.lowercaseString;
+    if ([lower containsString:@"sgsettings"] || [lower containsString:@"settingviewcontroller"]) return;
     SGSceneVisits[scene]=@([SGSceneVisits[scene] unsignedIntegerValue]+1);
     NSMutableDictionary *counts=SGSceneClasses[scene];
     if (!counts) { counts=[NSMutableDictionary dictionary]; SGSceneClasses[scene]=counts; }
