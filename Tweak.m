@@ -69,6 +69,16 @@ static char sgBackdropColors, sgBackdropHidden, sgApplying, sgProxyRetryToken;
 static NSHashTable<UITabBar *> *sgProxies;
 static CGFloat sgParam(NSString *key, CGFloat fallback, CGFloat lo, CGFloat hi) { return SGPrefFloat(key,fallback,lo,hi); }
 static BOOL sgEnabled(void) { return SGPrefBool(@"SodaGlass.enabled",YES); }
+static SGSoda22AdapterHealthState sgAdapterState(void) { return SGSoda22AdapterHealthStateCurrent(); }
+static BOOL sgProtectionMode(void) {
+    SGSoda22AdapterHealthState state=sgAdapterState();
+    return state==SGSoda22AdapterHealthStateDegraded || state==SGSoda22AdapterHealthStateUnsupported;
+}
+static NSString *sgProtectionReason(void) {
+    SGSoda22AdapterHealthState state=sgAdapterState();
+    return state==SGSoda22AdapterHealthStateUnsupported ? @"Adapter 不支持当前宿主结构" :
+           state==SGSoda22AdapterHealthStateDegraded ? @"Adapter 健康检查降级" : @"";
+}
 static BOOL sgTabEnabled(void) { return SGThemeEnabled(@"tab"); }
 static BOOL sgIsESTabBar(UIView *view) { return SGNativeTabBarIsHost(view); }
 // Keep weak view references: no ownership of host view trees.
@@ -595,6 +605,19 @@ static void sgApplyESTabBar(UIView *bar) {
     objc_setAssociatedObject(bar, &sgApplying, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try {
         NSNumber *savedHidden=objc_getAssociatedObject(bar,&sgUserHiddenBar);
+        if (sgProtectionMode()) {
+            sgStopProxy(bar);
+            SGTabBarFeatureRestoreConfirmedBackdrops(bar);
+            sgRestoreBackdrops(bar);
+            if ([bar isKindOfClass:UITabBar.class]) sgRestore((UITabBar *)bar);
+            else {
+                sgRestoreProxy(bar);
+                [objc_getAssociatedObject(bar,&sgGlass) removeFromSuperview];
+                objc_setAssociatedObject(bar,&sgGlass,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            sgStatus(bar,[NSString stringWithFormat:@"保护模式：%@；保留宿主原生底栏",sgProtectionReason()]);
+            return;
+        }
         if (sgEnabled() && sgOption(@"SodaGlass.hide.bottom",NO)) {
             if (!savedHidden && !bar.hidden) {
                 objc_setAssociatedObject(bar,&sgUserHiddenBar,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -735,7 +758,7 @@ static void sgLayout(UITabBar *bar, SEL cmd) {
     // Unrelated UIKit bars are not part of the verified five-tab host.
 }
 static void sgRefresh(UIView *v) {
-    if (objc_getAssociatedObject(v,&lunaTarget)) { sgCustom(v); if (objc_getAssociatedObject(v,&sgGlass)) sgClearColor(v,v); }
+    if (!sgProtectionMode() && objc_getAssociatedObject(v,&lunaTarget)) { sgCustom(v); if (objc_getAssociatedObject(v,&sgGlass)) sgClearColor(v,v); }
     if (sgIsESTabBar(v)) {
         sgCancelProxyRetry(v);
         sgScheduleESTab(v);
@@ -815,6 +838,7 @@ static const NSTimeInterval SGProxyMaintenanceInterval = 1.5;
 static const NSTimeInterval SGForegroundRefreshInterval = 5.0;
 
 static void sgMaintenanceTick(void) {
+    BOOL protectedMode=sgProtectionMode();
     for (SGNativeProxyBar *proxy in sgProxies.allObjects) {
         UITabBar *bar=proxy.hostBar;
         if (!bar || SGTabBarFeatureProxyBar(bar)!=proxy) {
@@ -840,7 +864,7 @@ static void sgMaintenanceTick(void) {
             for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow && !w.hidden) { active=w; break; }
             if (active) break;
         }
-        if (active && sgEnabled()) {
+        if (active && sgEnabled() && !protectedMode) {
             SGPlaybackDiscoveryObserveTree(active);
             SGPlaybackSceneCapture(active);
             SGPlaybackStateRefresh();
@@ -851,7 +875,10 @@ static void sgMaintenanceTick(void) {
             SGChromeLayoutApply(active,SGChromePolicyRecommendedLift());
             SGPlaybackHealthObserve(active);
             [debugger capture:active];
-        } else SGThemeRefresh();
+        } else {
+            SGThemeRefresh();
+            if (active && protectedMode) sgRefresh(active);
+        }
     }
     // No periodic media metadata accesses in the stability build.
 
