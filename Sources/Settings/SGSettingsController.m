@@ -67,9 +67,15 @@ static NSString *SGCompatibilityLevel(void) {
     if (![SGAdapterHealthSummary() isEqualToString:@"Healthy"]) return @"结构检查中";
     return @"Stable · Soda22";
 }
+static BOOL SGProtectionMode(void) {
+    NSString *state=SGAdapterHealthSummary();
+    return [state isEqualToString:@"Degraded"] || [state isEqualToString:@"Unsupported"];
+}
 static NSString *SGValidationStage(void) {
     if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"Unsupported / Unverified";
-    return [SGAdapterHealthSummary() isEqualToString:@"Healthy"] ? @"Runtime structure verified" : @"Build verified";
+    if ([SGAdapterHealthSummary() isEqualToString:@"Healthy"]) return @"Runtime structure verified";
+    if ([SGAdapterHealthSummary() isEqualToString:@"Waiting"]) return @"Build verified · waiting for host";
+    return @"Protection mode";
 }
 static NSArray<NSString *> *SGManagedPreferenceKeys(void) {
     NSMutableArray<NSString *> *keys=[NSMutableArray arrayWithArray:@[
@@ -450,8 +456,8 @@ static NSUInteger SGImportConfiguration(NSString *json) {
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else if(path.row==2){
             cell=[self baseCell:@"Adapter 健康状态"
-                        detail:[NSString stringWithFormat:@"Soda22 · %@",SGAdapterHealthSummary()]
-                        symbol:@"waveform.path.ecg"];
+                        detail:[NSString stringWithFormat:@"Soda22 · %@ · %@",SGAdapterHealthSummary(),SGProtectionMode()?@"保护模式已启用":@"正常运行"]
+                        symbol:SGProtectionMode()?@"exclamationmark.shield":@"waveform.path.ecg"];
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else {
             NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
