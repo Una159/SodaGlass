@@ -18,6 +18,27 @@ static void SGSettingsRefresh(UIWindow *window) { if(window && SGRefreshHandler)
 static NSArray<NSNumber *> *SGSettingsVisibleTabs(void) { return SGVisibleTabsProvider ? SGVisibleTabsProvider() : @[@0,@1,@2,@3,@4]; }
 static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyProvider ? SGHideTabKeyProvider(index) : [NSString stringWithFormat:@"SodaGlass.hide.tab.%lu",(unsigned long)index]; }
 
+static NSArray<NSString *> *SGComponentKeys(void) {
+    return @[@"miniPlayer",@"miniControls",@"navigation",@"search",@"pageTabs",@"collect",
+             @"profileActions",@"settingsRows",@"settingsSwitch",@"lyrics",@"comments",@"playTitle",@"listenVideo"];
+}
+static NSArray<NSString *> *SGComponentTitles(void) {
+    return @[@"迷你播放器",@"迷你播放器按钮",@"顶部导航",@"发现页搜索",@"顶部分页标签",@"收藏按钮",
+             @"个人页快捷按钮",@"设置行",@"设置开关容器",@"歌词区域",@"评论区域",@"播放页标题栏",@"听视频页面"];
+}
+static NSArray<NSString *> *SGComponentDetails(void) {
+    return @[@"BNPlayIndicatorView 独立玻璃容器",@"封面与紧凑控制按钮单独玻璃化",@"MeNaviBar 原生导航材质",
+             @"STDiscovery 搜索框材质",@"PageItemCell 分页按钮逐项玻璃化",@"BNCollectButton 独立玻璃化",
+             @"仅处理 MeNaviBar 内确认的小型按钮",@"SettingArrow/SwitchCell 行容器",@"SettingSwitchView 小型开关容器",
+             @"ShortLyricCell 歌词表面",@"BNFeaturedCommentCell 评论表面",@"SongTabTitleView 标题表面",
+             @"ListenVideoNestedCollectionView 页面容器"];
+}
+static NSArray<NSString *> *SGComponentSymbols(void) {
+    return @[@"waveform",@"play.circle",@"rectangle.topthird.inset.filled",@"magnifyingglass",@"rectangle.split.3x1",
+             @"heart",@"person.crop.circle",@"list.bullet.rectangle",@"switch.2",@"quote.bubble",@"bubble.left.and.bubble.right",
+             @"textformat",@"video"];
+}
+
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
 @end
@@ -120,8 +141,8 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?6:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"快捷控制",@"页面组件",@"材质与动画",@"底栏",@"隐藏与精简",@"高级工具",@"关于与维护"][section]; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?6:section==1?SGComponentKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"快捷控制",@"已确认组件",@"材质与动画",@"底栏",@"隐藏与精简",@"高级工具",@"关于与维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if(section==0) return @"常用开关；插件总开关位于顶部。";
     if(section==1) return @"只对已识别的原生组件应用效果。";
@@ -151,7 +172,7 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
     else if(sender.tag==91) key=@"SodaGlass.module.buttons";
     else if(sender.tag==92) key=@"SodaGlass.module.navigation";
     else if(sender.tag==93) key=@"SodaGlass.module.search";
-    else if(sender.tag>=100 && sender.tag<100+SGThemeKeys().count) key=[@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[sender.tag-100]];
+    else if(sender.tag>=500 && sender.tag<500+SGComponentKeys().count) key=[@"SodaGlass.component." stringByAppendingString:SGComponentKeys()[sender.tag-500]];
     else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
     else if(sender.tag>=400 && sender.tag<405){ NSUInteger i=sender.tag-400; if(sender.on && SGSettingsVisibleTabs().count<=1){ sender.on=NO; return; } key=SGSettingsHideTabKey(i); }
     if(sender.tag==92) {
@@ -194,7 +215,12 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==1){
-        cell=[self baseCell:SGThemeTitles()[path.row] detail:@"跟随当前页面自动识别并应用" symbol:@"square.3.layers.3d"]; UISwitch *sw=[UISwitch new]; sw.tag=100+path.row; sw.on=SGPrefBool([@"SodaGlass.module." stringByAppendingString:SGThemeKeys()[path.row]],YES); [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=sw;
+        cell=[self baseCell:SGComponentTitles()[path.row] detail:SGComponentDetails()[path.row] symbol:SGComponentSymbols()[path.row]];
+        UISwitch *sw=[UISwitch new];
+        sw.tag=500+path.row;
+        sw.on=SGPrefBool([@"SodaGlass.component." stringByAppendingString:SGComponentKeys()[path.row]],YES);
+        [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView=sw;
     } else if(path.section==2){
         if(path.row==0){ cell=[self baseCell:@"材质风格" detail:@"标准 / 通透 / 磨砂" symbol:@"circle.lefthalf.filled"]; UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"标准",@"通透",@"磨砂"]]; seg.selectedSegmentIndex=MAX(0,MIN(2,[([NSUserDefaults.standardUserDefaults objectForKey:@"SodaGlass.material"]?:@2) integerValue])); [seg addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=seg; }
         else { cell=[self baseCell:path.row==1?@"全局圆角":@"全局不透明度" detail:path.row==1?@"控制材质容器圆角":@"控制材质透明程度" symbol:path.row==1?@"square.roundedbottom":@"circle.dotted"]; UISlider *slider=[[UISlider alloc] initWithFrame:CGRectMake(0,0,140,36)]; slider.tag=200+path.row; slider.minimumValue=path.row==1?8:.4; slider.maximumValue=path.row==1?48:1; slider.value=SGPrefFloat(path.row==1?@"SodaGlass.globalRadius":@"SodaGlass.globalAlpha",path.row==1?24:1,slider.minimumValue,slider.maximumValue); slider.continuous=NO; [slider addTarget:self action:@selector(parameter:) forControlEvents:UIControlEventValueChanged]; cell.accessoryView=slider; }
