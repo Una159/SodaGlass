@@ -463,9 +463,14 @@ static NSUInteger SGImportConfiguration(NSString *json) {
             NSDictionary *snapshot=SGAdapterHealthSnapshot();
             NSString *transition=snapshot[@"protectionTransition"];
             NSNumber *enters=snapshot[@"protectionEnterCount"], *exits=snapshot[@"protectionExitCount"];
-            NSString *detail=[NSString stringWithFormat:@"进入 %@ 次 · 恢复 %@ 次 · %@",
+            NSString *pending=snapshot[@"pendingState"];
+            NSNumber *passes=snapshot[@"pendingPasses"], *required=snapshot[@"normalConfirmationPasses"];
+            NSString *stabilization=([pending isKindOfClass:NSString.class] && ![pending isEqualToString:@"none"])
+                ? [NSString stringWithFormat:@" · 确认中 %@ %@/%@",pending,passes ?: @0,required ?: @0] : @"";
+            NSString *detail=[NSString stringWithFormat:@"进入 %@ 次 · 恢复 %@ 次 · %@%@",
                               enters ?: @0,exits ?: @0,
-                              [transition isKindOfClass:NSString.class] && transition.length ? transition : @"暂无切换记录"];
+                              [transition isKindOfClass:NSString.class] && transition.length ? transition : @"暂无切换记录",
+                              stabilization];
             cell=[self baseCell:@"保护与恢复记录" detail:detail symbol:@"arrow.triangle.2.circlepath"];
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else {
