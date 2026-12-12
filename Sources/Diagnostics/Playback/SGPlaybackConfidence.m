@@ -39,6 +39,8 @@ NSArray<SGPlaybackConfidence *> *SGPlaybackConfidenceRankings(void) {
     NSMutableArray *rows=[NSMutableArray array];
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
         if (c.suggestedRole==SGPlaybackHostRoleLyrics || c.suggestedRole==SGPlaybackHostRoleComments) continue;
+        // Listen Video is a separately styled component, not evidence for the generic Full player host.
+        if ([c.className.lowercaseString containsString:@"listenvideo"]) continue;
         [rows addObject:SGScore(c)];
     }
     [rows sortUsingComparator:^NSComparisonResult(SGPlaybackConfidence *a, SGPlaybackConfidence *b) {
