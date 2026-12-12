@@ -883,7 +883,7 @@ __attribute__((constructor)) static void sgInit(void) {
             class_replaceMethod(container,layout,(IMP)sgLunaLayout,method_getTypeEncoding(method));
         }
         debugger=[SGDebug new];
-    SGSettingsConfigureRuntime(^(UIWindow *window){ sgRefresh(window); }, ^NSArray<NSNumber *> *{ return sgVisibleTabIndices(); }, ^NSString *(NSUInteger index){ return sgHideTabKey(index); }, ^NSString *{ return SGSoda22AdapterHealthReport(); });
+    SGSettingsConfigureRuntime(^(UIWindow *window){ sgRefresh(window); }, ^NSArray<NSNumber *> *{ return sgVisibleTabIndices(); }, ^NSString *(NSUInteger index){ return sgHideTabKey(index); }, ^NSDictionary<NSString *,id> *{ return SGSoda22AdapterHealthSnapshot(); });
         SGDiagnosticsConfigure(^NSString *(UIWindow *window) { return SGDiagnosticsRuntimeSnapshot(window); }, ^(UIWindow *window) { [debugger copyUnified:window]; });
         SGDiagnosticsConfigureRuntime(^BOOL(UIView *view, UIWindow *window) { return sgVisibleIn(view,window); }, ^BOOL(UIView *view) { return sgIsESTabBar(view); }, ^NSUInteger(UIView *view) { return [view isKindOfClass:UITabBar.class] ? SGNativeTabBarSelectedIndex((UITabBar *)view) : NSNotFound; }, ^UIView *(UIView *view) { return objc_getAssociatedObject(view,&sgGlass); });
         SGThemeInstall(); SGThemeRefresh();
