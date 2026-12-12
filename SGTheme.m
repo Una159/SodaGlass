@@ -559,8 +559,22 @@ static void appeared(UIViewController *vc,SEL cmd,BOOL animated) {
     if (queued) return; queued=YES;
     dispatch_async(dispatch_get_main_queue(),^{ queued=NO; SGThemeRefresh(); });
 }
+static void migrateMaterialDefaultIfNeeded(void) {
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    static NSString *const migrationKey=@"SodaGlass.migration.nativeGlassDefault.v1";
+    if ([defaults boolForKey:migrationKey]) return;
+
+    id existing=[defaults objectForKey:@"SodaGlass.material"];
+    // Prior releases used 2 as the implicit/default material. Migrate that legacy value once.
+    // After this marker is written, a user choosing fallback material 2 is always preserved.
+    if ([existing isKindOfClass:NSNumber.class] && [existing integerValue]==2)
+        [defaults setInteger:0 forKey:@"SodaGlass.material"];
+    [defaults setBool:YES forKey:migrationKey];
+}
+
 void SGThemeInstall(void) {
     if (installed) return; installed=YES;
+    migrateMaterialDefaultIfNeeded();
     installInstantHooks();
     Method m=class_getInstanceMethod(UIViewController.class,@selector(viewDidAppear:));
     if (m) { originalAppear=method_getImplementation(m); method_setImplementation(m,(IMP)appeared); }
