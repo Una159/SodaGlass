@@ -6,13 +6,16 @@
 static SGSettingsRefreshHandler SGRefreshHandler;
 static SGSettingsVisibleTabsProvider SGVisibleTabsProvider;
 static SGSettingsHideTabKeyProvider SGHideTabKeyProvider;
+static SGSettingsCompatibilityProvider SGCompatibilityProvider;
 
 void SGSettingsConfigureRuntime(SGSettingsRefreshHandler refreshHandler,
                                 SGSettingsVisibleTabsProvider visibleTabsProvider,
-                                SGSettingsHideTabKeyProvider hideTabKeyProvider) {
+                                SGSettingsHideTabKeyProvider hideTabKeyProvider,
+                                SGSettingsCompatibilityProvider compatibilityProvider) {
     SGRefreshHandler=[refreshHandler copy];
     SGVisibleTabsProvider=[visibleTabsProvider copy];
     SGHideTabKeyProvider=[hideTabKeyProvider copy];
+    SGCompatibilityProvider=[compatibilityProvider copy];
 }
 static void SGSettingsRefresh(UIWindow *window) { if(window && SGRefreshHandler) SGRefreshHandler(window); }
 static NSArray<NSNumber *> *SGSettingsVisibleTabs(void) { return SGVisibleTabsProvider ? SGVisibleTabsProvider() : @[@0,@1,@2,@3,@4]; }
@@ -49,6 +52,26 @@ static NSUInteger SGEnabledComponentCount(void) {
 static NSString *SGHostVersion(void) {
     NSString *v=NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
     return [v isKindOfClass:NSString.class] && v.length ? v : @"未知";
+}
+
+static NSString *SGAdapterHealthReport(void) {
+    NSString *report=SGCompatibilityProvider ? SGCompatibilityProvider() : nil;
+    return report.length ? report : @"adapter health unavailable";
+}
+static NSString *SGAdapterHealthSummary(void) {
+    NSString *report=SGAdapterHealthReport();
+    if ([report containsString:@"conflict=yes"] || ![report containsString:@"invalid={none}"]) return @"需要检查";
+    if ([report containsString:@"runtimeMapped={none}"]) return @"等待宿主组件";
+    return @"Healthy";
+}
+static NSString *SGCompatibilityLevel(void) {
+    if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"未验证宿主版本";
+    if (![SGAdapterHealthSummary() isEqualToString:@"Healthy"]) return @"结构检查中";
+    return @"Stable · Soda22";
+}
+static NSString *SGValidationStage(void) {
+    if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"Unsupported / Unverified";
+    return [SGAdapterHealthSummary() isEqualToString:@"Healthy"] ? @"Runtime structure verified" : @"Build verified";
 }
 static NSArray<NSString *> *SGManagedPreferenceKeys(void) {
     NSMutableArray<NSString *> *keys=[NSMutableArray arrayWithArray:@[
@@ -250,7 +273,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 9; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?3:section==7?4:2;
+    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?5:section==7?4:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于"][section];
@@ -417,19 +440,29 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         cell.accessoryView=sw;
     } else if(path.section==6){
         if(path.row==0){
-            NSString *detail=[NSString stringWithFormat:@"组件 %@/%lu · 即时加载 %@ · 宿主 %@",
-                              @(SGEnabledComponentCount()),(unsigned long)SGComponentKeys().count,
+            NSString *detail=[NSString stringWithFormat:@"组件 %lu/%lu · 即时加载 %@ · 宿主 %@",
+                              (unsigned long)SGEnabledComponentCount(),(unsigned long)SGComponentKeys().count,
                               SGPrefBool(@"SodaGlass.instantGlass",YES)?@"开启":@"关闭",SGHostVersion()];
             cell=[self baseCell:@"当前运行状态" detail:detail symbol:@"checkmark.circle"];
+            cell.selectionStyle=UITableViewCellSelectionStyleNone;
+        } else if(path.row==1){
+            cell=[self baseCell:@"兼容等级"
+                        detail:[NSString stringWithFormat:@"%@ · %@",SGCompatibilityLevel(),SGValidationStage()]
+                        symbol:@"checkmark.shield"];
+            cell.selectionStyle=UITableViewCellSelectionStyleNone;
+        } else if(path.row==2){
+            cell=[self baseCell:@"Adapter 健康状态"
+                        detail:[NSString stringWithFormat:@"Soda22 · %@",SGAdapterHealthSummary()]
+                        symbol:@"waveform.path.ecg"];
             cell.selectionStyle=UITableViewCellSelectionStyleNone;
         } else {
             NSArray *titles=@[@"页面交互与功能键状态",@"复制完整诊断日志"];
             NSArray *details=@[@"查看五标签点击转发、UIControl action、动态标题、收藏/播放/评论排序等识别状态",@"复制当前页面与已记录页面的组件诊断日志"];
             NSArray *symbols=@[@"list.bullet.rectangle",@"doc.on.doc"];
-            NSUInteger i=path.row-1;
+            NSUInteger i=path.row-3;
             cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
             cell.selectionStyle=UITableViewCellSelectionStyleDefault;
-            if(path.row==1) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+            if(path.row==3) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
         }
     } else if(path.section==7){
         NSArray *titles=@[@"复制配置 JSON",@"从剪贴板导入配置",@"重置外观参数",@"恢复全部默认设置"];
@@ -457,10 +490,10 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if(path.section==6 && path.row==1){
+    if(path.section==6 && path.row==3){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
-    } else if(path.section==6 && path.row==2){
+    } else if(path.section==6 && path.row==4){
         SGDiagnosticsCopy(self.hostWindow);
     } else if(path.section==7 && path.row==0){
         NSString *json=SGConfigurationJSON();
