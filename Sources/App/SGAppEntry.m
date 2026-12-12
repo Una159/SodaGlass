@@ -2,6 +2,9 @@
 #import "../Settings/SGSettingsController.h"
 #import <objc/runtime.h>
 
+static IMP SGOriginalSettingsDidAppear;
+static SGAppSettingsEntry *SGSettingsEntry;
+
 static char SGEntryControllerKey;
 
 @interface SGAppSettingsEntry : NSObject
@@ -52,6 +55,13 @@ static char SGEntryControllerKey;
 }
 
 @end
+
+static void SGSettingsDidAppear(id self, SEL command, BOOL animated) {
+    if (SGOriginalSettingsDidAppear)
+        ((void (*)(id, SEL, BOOL))SGOriginalSettingsDidAppear)(self,command,animated);
+    if ([self isKindOfClass:UIViewController.class])
+        [SGSettingsEntry installNavigationEntryForController:(UIViewController *)self];
+}
 
 void SGAppInstallSettingsEntry(void) {
     if (SGSettingsEntry) return;
