@@ -832,7 +832,7 @@ static void sgMaintenanceTick(void) {
         }
     }
     static CFTimeInterval lastThemeScan=0;
-    if (CACurrentMediaTime()-lastThemeScan>=5.0) {
+    if (CACurrentMediaTime()-lastThemeScan>=SGForegroundRefreshInterval) {
         lastThemeScan=CACurrentMediaTime();
         UIWindow *active=nil;
         for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
