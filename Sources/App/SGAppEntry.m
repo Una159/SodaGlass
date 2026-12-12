@@ -2,6 +2,7 @@
 #import "../Settings/SGSettingsController.h"
 #import <objc/runtime.h>
 
+@class SGAppSettingsEntry;
 static IMP SGOriginalSettingsDidAppear;
 static SGAppSettingsEntry *SGSettingsEntry;
 
