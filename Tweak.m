@@ -80,23 +80,24 @@ static NSString *sgProtectionReason(void) {
            state==SGSoda22AdapterHealthStateDegraded ? @"Adapter 健康检查降级" : @"";
 }
 static SGSoda22AdapterHealthState sgLastObservedAdapterState=NSUIntegerMax;
+static SGSoda22AdapterHealthState sgPendingAdapterState=NSUIntegerMax;
+static NSUInteger sgPendingAdapterStatePasses=0;
 static NSUInteger sgProtectionEnterCount=0;
 static NSUInteger sgProtectionExitCount=0;
 static NSString *sgLastProtectionTransition=@"尚未发生保护状态切换";
+static const NSUInteger SGAdapterNormalConfirmationPasses=2;
+
 static NSString *sgAdapterTransitionSnapshot(void) {
-    return [NSString stringWithFormat:@"state=%@ enter=%lu exit=%lu last=%@",
-            SGSoda22AdapterHealthStateName(sgAdapterState()),
+    NSString *pending=sgPendingAdapterState==NSUIntegerMax ? @"none" : SGSoda22AdapterHealthStateName(sgPendingAdapterState);
+    return [NSString stringWithFormat:@"state=%@ pending=%@/%lu enter=%lu exit=%lu last=%@",
+            SGSoda22AdapterHealthStateName(sgLastObservedAdapterState==NSUIntegerMax?sgAdapterState():sgLastObservedAdapterState),
+            pending,(unsigned long)sgPendingAdapterStatePasses,
             (unsigned long)sgProtectionEnterCount,
             (unsigned long)sgProtectionExitCount,
             sgLastProtectionTransition ?: @"none"];
 }
-static BOOL sgObserveProtectionTransition(void) {
-    SGSoda22AdapterHealthState current=sgAdapterState();
-    if (sgLastObservedAdapterState==NSUIntegerMax) {
-        sgLastObservedAdapterState=current;
-        return NO;
-    }
-    if (current==sgLastObservedAdapterState) return NO;
+
+static BOOL sgCommitAdapterTransition(SGSoda22AdapterHealthState current) {
     BOOL wasProtected=sgLastObservedAdapterState==SGSoda22AdapterHealthStateDegraded ||
                       sgLastObservedAdapterState==SGSoda22AdapterHealthStateUnsupported;
     BOOL nowProtected=current==SGSoda22AdapterHealthStateDegraded ||
@@ -108,7 +109,35 @@ static BOOL sgObserveProtectionTransition(void) {
         SGSoda22AdapterHealthStateName(current),
         nowProtected ? [NSString stringWithFormat:@" · %@",sgProtectionReason()] : @" · 自动恢复"];
     sgLastObservedAdapterState=current;
+    sgPendingAdapterState=NSUIntegerMax;
+    sgPendingAdapterStatePasses=0;
     return wasProtected && !nowProtected;
+}
+
+static BOOL sgObserveProtectionTransition(void) {
+    SGSoda22AdapterHealthState current=sgAdapterState();
+    if (sgLastObservedAdapterState==NSUIntegerMax) {
+        sgLastObservedAdapterState=current;
+        return NO;
+    }
+    if (current==sgLastObservedAdapterState) {
+        sgPendingAdapterState=NSUIntegerMax;
+        sgPendingAdapterStatePasses=0;
+        return NO;
+    }
+
+    BOOL severe=current==SGSoda22AdapterHealthStateDegraded ||
+                current==SGSoda22AdapterHealthStateUnsupported;
+    if (severe) return sgCommitAdapterTransition(current);
+
+    if (sgPendingAdapterState!=current) {
+        sgPendingAdapterState=current;
+        sgPendingAdapterStatePasses=1;
+        return NO;
+    }
+    sgPendingAdapterStatePasses++;
+    if (sgPendingAdapterStatePasses<SGAdapterNormalConfirmationPasses) return NO;
+    return sgCommitAdapterTransition(current);
 }
 static BOOL sgTabEnabled(void) { return SGThemeEnabled(@"tab"); }
 static BOOL sgIsESTabBar(UIView *view) { return SGNativeTabBarIsHost(view); }
