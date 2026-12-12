@@ -19,22 +19,22 @@ static NSArray<NSNumber *> *SGSettingsVisibleTabs(void) { return SGVisibleTabsPr
 static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyProvider ? SGHideTabKeyProvider(index) : [NSString stringWithFormat:@"SodaGlass.hide.tab.%lu",(unsigned long)index]; }
 
 static NSArray<NSString *> *SGComponentKeys(void) {
-    return @[@"miniPlayer",@"miniControls",@"navigation",@"search",@"pageTabs",@"collect",
+    return @[@"miniPlayer",@"miniControls",@"miniPlayPause",@"miniNext",@"miniExpand",@"miniCover",@"navigation",@"search",@"pageTabs",@"collect",
              @"profileActions",@"settingsRows",@"settingsSwitch",@"lyrics",@"comments",@"playTitle",@"listenVideo"];
 }
 static NSArray<NSString *> *SGComponentTitles(void) {
-    return @[@"迷你播放器",@"迷你播放器按钮",@"顶部导航",@"发现页搜索",@"顶部分页标签",@"收藏按钮",
+    return @[@"迷你播放器",@"其他迷你播放器按钮",@"播放/暂停按钮",@"下一首按钮",@"展开播放器按钮",@"迷你播放器封面",@"顶部导航",@"发现页搜索",@"顶部分页标签",@"收藏按钮",
              @"个人页快捷按钮",@"设置行",@"设置开关容器",@"歌词区域",@"评论区域",@"播放页标题栏",@"听视频页面"];
 }
 static NSArray<NSString *> *SGComponentDetails(void) {
-    return @[@"BNPlayIndicatorView 独立玻璃容器",@"封面与紧凑控制按钮单独玻璃化",@"MeNaviBar 原生导航材质",
+    return @[@"BNPlayIndicatorView 独立玻璃容器",@"无法归类的紧凑控制按钮",@"按原生 action 识别 play/pause/togglePlay",@"按原生 action 识别 next/skip/forward",@"按原生 action 识别 open/present/expand/player",@"CircularSongCoverView 封面独立玻璃",@"MeNaviBar 原生导航材质",
              @"STDiscovery 搜索框材质",@"PageItemCell 分页按钮逐项玻璃化",@"BNCollectButton 独立玻璃化",
              @"仅处理 MeNaviBar 内确认的小型按钮",@"SettingArrow/SwitchCell 行容器",@"SettingSwitchView 小型开关容器",
              @"ShortLyricCell 歌词表面",@"BNFeaturedCommentCell 评论表面",@"SongTabTitleView 标题表面",
              @"ListenVideoNestedCollectionView 页面容器"];
 }
 static NSArray<NSString *> *SGComponentSymbols(void) {
-    return @[@"waveform",@"play.circle",@"rectangle.topthird.inset.filled",@"magnifyingglass",@"rectangle.split.3x1",
+    return @[@"waveform",@"ellipsis.circle",@"playpause.fill",@"forward.end.fill",@"arrow.up.left.and.arrow.down.right",@"music.note",@"rectangle.topthird.inset.filled",@"magnifyingglass",@"rectangle.split.3x1",
              @"heart",@"person.crop.circle",@"list.bullet.rectangle",@"switch.2",@"quote.bubble",@"bubble.left.and.bubble.right",
              @"textformat",@"video"];
 }
@@ -142,7 +142,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 8; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?4:section==1?8:section==2?5:section==3?3:section==4?5:section==5?3:section==6?2:2;
+    return section==0?4:section==1?8:section==2?9:section==3?3:section==4?5:section==5?3:section==6?2:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"全局",@"界面组件",@"播放相关",@"材质与动画",@"底栏",@"隐藏与精简",@"诊断工具",@"关于与维护"][section];
@@ -215,7 +215,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==1){
-        NSArray<NSNumber *> *indices=@[@2,@3,@4,@5,@6,@7,@8,@0];
+        NSArray<NSNumber *> *indices=@[@6,@7,@8,@9,@10,@11,@12,@0];
         NSUInteger componentIndex=indices[path.row].unsignedIntegerValue;
         cell=[self baseCell:SGComponentTitles()[componentIndex] detail:SGComponentDetails()[componentIndex] symbol:SGComponentSymbols()[componentIndex]];
         UISwitch *sw=[UISwitch new];
@@ -224,7 +224,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
     } else if(path.section==2){
-        NSArray<NSNumber *> *indices=@[@1,@9,@10,@11,@12];
+        NSArray<NSNumber *> *indices=@[@2,@3,@4,@5,@1,@13,@14,@15,@16];
         NSUInteger componentIndex=indices[path.row].unsignedIntegerValue;
         cell=[self baseCell:SGComponentTitles()[componentIndex] detail:SGComponentDetails()[componentIndex] symbol:SGComponentSymbols()[componentIndex]];
         UISwitch *sw=[UISwitch new];
