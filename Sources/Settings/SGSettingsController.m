@@ -142,7 +142,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 8; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section==0?3:section==1?8:section==2?5:section==3?3:section==4?5:section==5?3:section==6?2:2;
+    return section==0?4:section==1?8:section==2?5:section==3?3:section==4?5:section==5?3:section==6?2:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return @[@"全局",@"界面组件",@"播放相关",@"材质与动画",@"底栏",@"隐藏与精简",@"诊断工具",@"关于与维护"][section];
@@ -177,6 +177,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
     else if(sender.tag==91) key=@"SodaGlass.module.buttons";
     else if(sender.tag==92) key=@"SodaGlass.module.navigation";
     else if(sender.tag==93) key=@"SodaGlass.module.search";
+    else if(sender.tag==94) key=@"SodaGlass.instantGlass";
     else if(sender.tag>=500 && sender.tag<500+SGComponentKeys().count) key=[@"SodaGlass.component." stringByAppendingString:SGComponentKeys()[sender.tag-500]];
     else if(sender.tag>=300 && sender.tag<=302) key=@[@"SodaGlass.hide.bottom",@"SodaGlass.hide.coin",@"SodaGlass.hide.duration"][sender.tag-300];
     else if(sender.tag>=400 && sender.tag<405){ NSUInteger i=sender.tag-400; if(sender.on && SGSettingsVisibleTabs().count<=1){ sender.on=NO; return; } key=SGSettingsHideTabKey(i); }
@@ -202,13 +203,14 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell=nil;
     if(path.section==0){
-        NSArray *titles=@[@"全局液态玻璃",@"底栏透明化",@"悬浮底栏玻璃"];
-        NSArray *details=@[@"启用所有已确认组件的 Liquid Glass",@"清理原始底栏底色并保留宿主布局",@"原生底栏整体玻璃 + 原始按钮 + 选中 Lens"];
-        NSArray *symbols=@[@"sparkles",@"rectangle.bottomthird.inset.filled",@"drop.fill"];
+        NSArray *titles=@[@"全局液态玻璃",@"即时玻璃加载",@"底栏透明化",@"悬浮底栏玻璃"];
+        NSArray *details=@[@"启用所有已确认组件的 Liquid Glass",@"动态标题和复用控件在布局时立即应用，不等待全局扫描",@"清理原始底栏底色并保留宿主布局",@"原生底栏整体玻璃 + 原始按钮 + 选中 Lens"];
+        NSArray *symbols=@[@"sparkles",@"bolt.fill",@"rectangle.bottomthird.inset.filled",@"drop.fill"];
         cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
         UISwitch *sw=[UISwitch new];
         if(path.row==0){ sw.tag=99; sw.on=SGPrefBool(@"SodaGlass.modulesEnabled",YES); }
-        else if(path.row==1){ sw.tag=1; sw.on=SGPrefBool(@"SodaGlass.tabTransparent",YES); }
+        else if(path.row==1){ sw.tag=94; sw.on=SGPrefBool(@"SodaGlass.instantGlass",YES); }
+        else if(path.row==2){ sw.tag=1; sw.on=SGPrefBool(@"SodaGlass.tabTransparent",YES); }
         else { sw.tag=2; sw.on=SGPrefBool(@"SodaGlass.experimentalProxy",YES); }
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView=sw;
