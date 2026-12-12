@@ -8,6 +8,7 @@ static NSString *SGPreviousScene;
 static NSMutableDictionary<NSString *,NSNumber *> *SGFullEntryEvidence;
 static NSMutableDictionary<NSString *,NSNumber *> *SGFullExitEvidence;
 static NSMutableDictionary<NSString *,NSNumber *> *SGRecommendRootEvidence;
+static NSMutableDictionary<NSString *,NSNumber *> *SGFullRootEvidence;
 
 static UIViewController *SGTopController(UIViewController *vc) {
     while (vc) {
@@ -23,6 +24,38 @@ static BOOL SGRootShellClass(NSString *name) {
     return [name hasPrefix:@"UI"] || [name hasPrefix:@"_UI"] ||
            [name containsString:@"BNPlayIndicator"] || [name containsString:@"SongInfoView"] ||
            [name containsString:@"CircularSongCoverView"] || [name containsString:@"BlurView"];
+}
+
+static BOOL SGFullPlayerEvidenceClass(NSString *name) {
+    return [name containsString:@"BNPlayImmerseFrame"] ||
+           [name containsString:@"BNPlayScrollView"] ||
+           [name containsString:@"CyclePageView"] ||
+           [name containsString:@"BNPlayBackgroundView"] ||
+           [name containsString:@"BNPlayTitleView"];
+}
+
+static void SGCollectFullRootEvidence(UIViewController *top) {
+    if (!top || ![NSStringFromClass(top.class) isEqualToString:@"BNPlay.BNPlayContainerController"]) return;
+    if (!SGFullRootEvidence) SGFullRootEvidence=[NSMutableDictionary dictionary];
+    UIView *root=top.view;
+    if (!root) return;
+    NSMutableArray<NSDictionary *> *queue=[NSMutableArray arrayWithObject:@{@"view":root,@"depth":@0}];
+    while (queue.count) {
+        NSDictionary *item=queue.firstObject; [queue removeObjectAtIndex:0];
+        UIView *view=(UIView *)item[@"view"]; NSUInteger depth=[item[@"depth"] unsignedIntegerValue];
+        if (depth>5) continue;
+        NSString *name=NSStringFromClass(view.class);
+        BOOL visible=view.window && !view.hidden && view.alpha>0.05 && CGRectGetWidth(view.bounds)>1 && CGRectGetHeight(view.bounds)>1;
+        if (visible && SGFullPlayerEvidenceClass(name)) {
+            CGRect frame=[view convertRect:view.bounds toView:view.window];
+            NSString *key=[NSString stringWithFormat:@"d%lu %@ frame=%@ parent=%@ children=%lu",
+                (unsigned long)depth,name,NSStringFromCGRect(frame),
+                view.superview?NSStringFromClass(view.superview.class):@"-",(unsigned long)view.subviews.count];
+            SGFullRootEvidence[key]=@([SGFullRootEvidence[key] unsignedIntegerValue]+1);
+        }
+        if (depth<5) for (UIView *child in view.subviews)
+            [queue addObject:@{@"view":child,@"depth":@(depth+1)}];
+    }
 }
 
 static void SGCollectRecommendRootEvidence(UIViewController *top) {
@@ -55,6 +88,7 @@ void SGPlaybackSceneCapture(UIWindow *window) {
     UIViewController *top=SGTopController(window.rootViewController);
     NSString *scene=top ? NSStringFromClass(top.class) : @"<no-controller>";
     SGCollectRecommendRootEvidence(top);
+    SGCollectFullRootEvidence(top);
     // Settings surfaces contain the persistent mini player but are not playback scenes.
     // Excluding them keeps Full-player scene concentration meaningful.
     NSString *lower=scene.lowercaseString;
@@ -130,12 +164,19 @@ NSString *SGPlaybackSceneReport(void) {
         [rootEvidence addObject:[NSString stringWithFormat:@"%@ hits=%@",key,SGRecommendRootEvidence[key]]];
         if (rootEvidence.count>=16) break;
     }
-    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n页面切换差分=%@\nRecommend根层取证=%@\n",
+    NSMutableArray *fullRootEvidence=[NSMutableArray array];
+    NSArray *fullRootKeys=[SGFullRootEvidence keysSortedByValueUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) { return [b compare:a]; }];
+    for (NSString *key in fullRootKeys) {
+        [fullRootEvidence addObject:[NSString stringWithFormat:@"%@ hits=%@",key,SGFullRootEvidence[key]]];
+        if (fullRootEvidence.count>=16) break;
+    }
+    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n页面切换差分=%@\nRecommend根层取证=%@\nFull根层取证=%@\n",
         [rows componentsJoinedByString:@"\n"],
         shared.count?[shared componentsJoinedByString:@", "]:@"暂无",
         exclusive.count?[exclusive componentsJoinedByString:@", "]:@"暂无",
         transitionEvidence.count?[transitionEvidence componentsJoinedByString:@", "]:@"暂无",
-        rootEvidence.count?[rootEvidence componentsJoinedByString:@" | "]:@"暂无"];
+        rootEvidence.count?[rootEvidence componentsJoinedByString:@" | "]:@"暂无",
+        fullRootEvidence.count?[fullRootEvidence componentsJoinedByString:@" | "]:@"暂无"];
 }
 
 NSUInteger SGPlaybackSceneSpreadForClassName(NSString *className) {
