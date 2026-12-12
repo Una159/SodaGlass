@@ -25,109 +25,121 @@ static NSString *SGSettingsHideTabKey(NSUInteger index) { return SGHideTabKeyPro
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title=@"SodaGlass";
-    self.tableView.backgroundColor=UIColor.clearColor;
     self.view.backgroundColor=UIColor.systemGroupedBackgroundColor;
-    self.tableView.separatorInset=UIEdgeInsetsMake(0,58,0,16);
-    self.tableView.separatorColor=[UIColor.separatorColor colorWithAlphaComponent:.28];
-    if (@available(iOS 15.0,*)) self.tableView.sectionHeaderTopPadding=18;
-    if (@available(iOS 13.0,*)) {
-        UINavigationBarAppearance *nav=[UINavigationBarAppearance new];
-        [nav configureWithTransparentBackground];
-        UIVisualEffect *navEffect=SGThemeEffect();
-        nav.backgroundEffect=[navEffect isKindOfClass:UIBlurEffect.class] ? (UIBlurEffect *)navEffect : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
-        nav.backgroundColor=UIColor.clearColor;
-        self.navigationController.navigationBar.standardAppearance=nav;
-        self.navigationController.navigationBar.scrollEdgeAppearance=nav;
-        self.navigationController.navigationBar.compactAppearance=nav;
-    }
+    self.tableView.backgroundColor=UIColor.systemGroupedBackgroundColor;
+    self.tableView.separatorInset=UIEdgeInsetsMake(0,54,0,16);
+    self.tableView.separatorColor=[UIColor.separatorColor colorWithAlphaComponent:.22];
+    self.tableView.rowHeight=60.0;
+    self.tableView.estimatedRowHeight=60.0;
+    if (@available(iOS 15.0,*)) self.tableView.sectionHeaderTopPadding=10.0;
+
+    UINavigationBarAppearance *nav=[UINavigationBarAppearance new];
+    [nav configureWithDefaultBackground];
+    nav.backgroundColor=UIColor.systemGroupedBackgroundColor;
+    self.navigationController.navigationBar.standardAppearance=nav;
+    self.navigationController.navigationBar.scrollEdgeAppearance=nav;
+    self.navigationController.navigationBar.compactAppearance=nav;
+
     [self setupStudioHeader];
-    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
+    [self updateNavigationControls];
 }
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self updateNavigationControls];
+}
+
+- (void)updateNavigationControls {
+    BOOL pushed=(self.navigationController && self.navigationController.viewControllers.firstObject!=self);
+    if (pushed) {
+        self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"chevron.left"]
+                                                                               style:UIBarButtonItemStylePlain
+                                                                              target:self
+                                                                              action:@selector(close)];
+        self.navigationItem.leftBarButtonItem.accessibilityLabel=@"返回";
+    } else {
+        self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
+                                                                                           target:self
+                                                                                           action:@selector(close)];
+        self.navigationItem.leftBarButtonItem.accessibilityLabel=@"关闭";
+    }
+    self.navigationItem.rightBarButtonItem=nil;
+}
+
 - (void)setupStudioHeader {
     CGFloat width=MAX(self.view.bounds.size.width, UIScreen.mainScreen.bounds.size.width);
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,204)];
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,92)];
     header.backgroundColor=UIColor.clearColor;
 
-    UIVisualEffect *effect=SGThemeEffect();
-    if(!effect) effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
-    UIVisualEffectView *hero=[[UIVisualEffectView alloc] initWithEffect:effect];
-    hero.frame=CGRectMake(18,14,MAX(0,width-36),170);
-    hero.layer.cornerRadius=30;
-    hero.layer.cornerCurve=kCACornerCurveContinuous;
-    hero.layer.masksToBounds=YES;
-    hero.userInteractionEnabled=YES;
+    UIView *content=[[UIView alloc] initWithFrame:CGRectMake(20,10,MAX(0,width-40),72)];
+    content.autoresizingMask=UIViewAutoresizingFlexibleWidth;
+    content.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
+    content.layer.cornerRadius=18.0;
+    content.layer.cornerCurve=kCACornerCurveContinuous;
 
-    UIView *sheen=[[UIView alloc] initWithFrame:hero.bounds];
-    sheen.userInteractionEnabled=NO;
-    sheen.backgroundColor=[UIColor.whiteColor colorWithAlphaComponent:.035];
-    sheen.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-    [hero.contentView addSubview:sheen];
+    UIImageView *icon=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"drop.fill"]];
+    icon.tintColor=UIColor.systemBlueColor;
+    icon.contentMode=UIViewContentModeScaleAspectFit;
+    icon.frame=CGRectMake(16,18,34,34);
+    [content addSubview:icon];
 
-    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(24,22,hero.bounds.size.width-48,38)];
+    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(62,13,content.bounds.size.width-150,24)];
+    title.autoresizingMask=UIViewAutoresizingFlexibleWidth;
     title.text=@"SodaGlass";
     title.textColor=UIColor.labelColor;
-    title.font=[UIFont systemFontOfSize:28 weight:UIFontWeightBold];
-    [hero.contentView addSubview:title];
+    title.font=[UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
+    [content addSubview:title];
 
-    UILabel *sub=[[UILabel alloc] initWithFrame:CGRectMake(24,62,hero.bounds.size.width-48,44)];
-    sub.text=[NSString stringWithFormat:@"汽水音乐 %@ · iOS %@\nLiquid Glass 控制中心",NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]?:@"-",UIDevice.currentDevice.systemVersion];
-    sub.numberOfLines=2;
-    sub.textColor=UIColor.secondaryLabelColor;
-    sub.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    [hero.contentView addSubview:sub];
-
-    UILabel *badge=[[UILabel alloc] initWithFrame:CGRectMake(24,112,112,24)];
-    badge.text=[NSString stringWithFormat:@"  %@  %@",SGPluginVersion,SGPrefBool(@"SodaGlass.enabled",YES)?@"运行正常":@"已停用"];
-    badge.textColor=UIColor.labelColor;
-    badge.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightSemibold];
-    badge.backgroundColor=[UIColor.tertiarySystemFillColor colorWithAlphaComponent:.55];
-    badge.layer.cornerRadius=12;
-    badge.layer.cornerCurve=kCACornerCurveContinuous;
-    badge.clipsToBounds=YES;
-    [hero.contentView addSubview:badge];
+    UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(62,39,content.bounds.size.width-150,18)];
+    status.autoresizingMask=UIViewAutoresizingFlexibleWidth;
+    status.text=[NSString stringWithFormat:@"v%@ · %@",SGPluginVersion,SGPrefBool(@"SodaGlass.enabled",YES)?@"已启用":@"已停用"];
+    status.textColor=UIColor.secondaryLabelColor;
+    status.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    [content addSubview:status];
 
     UISwitch *master=[UISwitch new];
-    master.tag=0; master.on=SGPrefBool(@"SodaGlass.enabled",YES);
+    master.tag=0;
+    master.on=SGPrefBool(@"SodaGlass.enabled",YES);
     [master addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
-    master.frame=CGRectMake(hero.bounds.size.width-75,111,51,31);
+    master.center=CGPointMake(content.bounds.size.width-42,content.bounds.size.height/2.0);
     master.autoresizingMask=UIViewAutoresizingFlexibleLeftMargin;
-    [hero.contentView addSubview:master];
+    [content addSubview:master];
 
-    UILabel *support=[[UILabel alloc] initWithFrame:CGRectMake(24,146,hero.bounds.size.width-48,18)];
-    support.text=@"发现 ✓   听视频 ✓   音乐 ○   福利 ○   我的 ✓   设置 ✓";
-    support.textColor=UIColor.secondaryLabelColor;
-    support.font=[UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
-    support.adjustsFontSizeToFitWidth=YES; support.minimumScaleFactor=.72;
-    [hero.contentView addSubview:support];
-
-    [header addSubview:hero];
+    [header addSubview:content];
     self.tableView.tableHeaderView=header;
 }
-- (void)close { [self dismissViewControllerAnimated:YES completion:^{ if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); }]; }
+
+- (void)close {
+    void (^finish)(void)=^{ if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); };
+    if (self.navigationController && self.navigationController.viewControllers.firstObject!=self) {
+        [self.navigationController popViewControllerAnimated:YES];
+        finish();
+    } else {
+        [self dismissViewControllerAnimated:YES completion:finish];
+    }
+}
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 7; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return section==0?3:section==1?SGThemeKeys().count:section==2?3:section==3?5:section==4?3:section==5?2:2; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"快捷控制",@"页面组件",@"材质与动画",@"底栏",@"隐藏与精简",@"高级工具",@"关于与维护"][section]; }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if(section==0) return @"常用开关集中在这里；插件总开关位于顶部状态卡。";
-    if(section==1) return @"按已识别的原生组件应用效果；未命中的模块不会强行修改页面。";
-    if(section==3) return @"保留汽水原始 ESTabBar 事件链；隐藏后剩余标签自动居中，至少保留一个入口。";
-    if(section==4) return @"只改变界面可见性，不删除数据。隐藏整个底栏后可从汽水音乐设置页右上角打开 SodaGlass。";
-    if(section==5) return @"开发诊断集中在高级工具，不影响普通使用。";
+    if(section==0) return @"常用开关；插件总开关位于顶部。";
+    if(section==1) return @"只对已识别的原生组件应用效果。";
+    if(section==3) return @"隐藏后剩余标签自动重排，至少保留一个入口。";
+    if(section==4) return @"仅改变显示状态，不删除任何数据。";
+    if(section==5) return @"诊断工具不会改变宿主数据。";
     return nil;
 }
 - (UITableViewCell *)baseCell:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
     UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text=title; cell.detailTextLabel.text=detail; cell.detailTextLabel.numberOfLines=2;
     if(@available(iOS 13.0,*)){ cell.imageView.image=[UIImage systemImageNamed:symbol]; cell.imageView.tintColor=UIColor.systemBlueColor; }
-    cell.backgroundColor=UIColor.clearColor;
-    UIVisualEffect *effect=SGThemeEffect();
-    if(!effect) effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
-    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:effect];
-    glass.userInteractionEnabled=NO;
-    glass.backgroundColor=UIColor.clearColor;
-    cell.backgroundView=glass;
+    cell.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
+    cell.textLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    cell.detailTextLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    cell.detailTextLabel.textColor=UIColor.secondaryLabelColor;
     UIView *selected=[UIView new];
-    selected.backgroundColor=[UIColor.tertiarySystemFillColor colorWithAlphaComponent:.30];
+    selected.backgroundColor=UIColor.tertiarySystemFillColor;
     cell.selectedBackgroundView=selected;
     return cell;
 }
