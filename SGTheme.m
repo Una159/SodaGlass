@@ -430,7 +430,10 @@ static void walk(UIView *v,UIWindow *w,NSUInteger *budget,NSUInteger *mutations,
     for (UIView *c in [v.subviews copy]) walk(c,w,budget,mutations,depth+1);
 }
 
-static BOOL instantEnabled(void) { return pref(@"SodaGlass.instantGlass",YES); }
+static BOOL runtimeSuspended=NO;
+BOOL SGThemeRuntimeSuspended(void) { return runtimeSuspended; }
+
+static BOOL instantEnabled(void) { return !runtimeSuspended && pref(@"SodaGlass.instantGlass",YES); }
 
 static void applyImmediate(UIView *view) {
     if (!instantEnabled() || !view || !view.window || ![NSThread isMainThread]) return;
@@ -517,6 +520,21 @@ static void installInstantHooks(void) {
 
 void SGThemeRefresh(void) {
     if (![NSThread isMainThread] || running) return;
+    if (runtimeSuspended) {
+        if (!states) states=[NSMapTable weakToStrongObjectsMapTable];
+        for (UIView *v in states.keyEnumerator.allObjects) {
+            SGThemeState *state=[states objectForKey:v];
+            if (state) restore(v,state);
+        }
+        if (hiddenWidgets) {
+            for (UIView *v in hiddenWidgets.keyEnumerator.allObjects) {
+                if (v.hidden) v.hidden=NO;
+                [hiddenWidgets removeObjectForKey:v];
+            }
+        }
+        lastReport=@"global suspended=1 reason=runtime-protection\n";
+        return;
+    }
     running=YES;
     @try {
         if (!states) states=[NSMapTable weakToStrongObjectsMapTable];
@@ -554,6 +572,12 @@ void SGThemeRefresh(void) {
     } @finally { running=NO; }
 }
 NSString *SGThemeReport(void) { return lastReport; }
+void SGThemeSetRuntimeSuspended(BOOL suspended) {
+    if (runtimeSuspended==suspended) return;
+    runtimeSuspended=suspended;
+    if ([NSThread isMainThread]) SGThemeRefresh();
+    else dispatch_async(dispatch_get_main_queue(), ^{ SGThemeRefresh(); });
+}
 static void appeared(UIViewController *vc,SEL cmd,BOOL animated) {
     ((void(*)(id,SEL,BOOL))originalAppear)(vc,cmd,animated);
     if (queued) return; queued=YES;
