@@ -54,15 +54,13 @@ static NSString *SGHostVersion(void) {
     return [v isKindOfClass:NSString.class] && v.length ? v : @"未知";
 }
 
-static NSString *SGAdapterHealthReport(void) {
-    NSString *report=SGCompatibilityProvider ? SGCompatibilityProvider() : nil;
-    return report.length ? report : @"adapter health unavailable";
+static NSDictionary<NSString *,id> *SGAdapterHealthSnapshot(void) {
+    NSDictionary *snapshot=SGCompatibilityProvider ? SGCompatibilityProvider() : nil;
+    return [snapshot isKindOfClass:NSDictionary.class] ? snapshot : @{};
 }
 static NSString *SGAdapterHealthSummary(void) {
-    NSString *report=SGAdapterHealthReport();
-    if ([report containsString:@"conflict=yes"] || ![report containsString:@"invalid={none}"]) return @"需要检查";
-    if ([report containsString:@"runtimeMapped={none}"]) return @"等待宿主组件";
-    return @"Healthy";
+    NSString *name=SGAdapterHealthSnapshot()[@"stateName"];
+    return [name isKindOfClass:NSString.class] && name.length ? name : @"Unavailable";
 }
 static NSString *SGCompatibilityLevel(void) {
     if (![SGHostVersion() isEqualToString:@"22.0.0"]) return @"未验证宿主版本";
