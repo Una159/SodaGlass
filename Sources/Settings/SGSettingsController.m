@@ -23,11 +23,11 @@ static NSArray<NSString *> *SGComponentKeys(void) {
              @"profileActions",@"settingsRows",@"settingsSwitch",@"lyrics",@"comments",@"playTitle",@"listenVideo"];
 }
 static NSArray<NSString *> *SGComponentTitles(void) {
-    return @[@"迷你播放器",@"其他迷你播放器按钮",@"播放/暂停按钮",@"下一首按钮",@"展开播放器按钮",@"迷你播放器封面",@"顶部导航",@"发现页搜索",@"顶部分页标签",@"收藏按钮",
+    return @[@"迷你播放器",@"未分类迷你播放器按钮",@"播放/暂停按钮",@"下一首按钮",@"展开播放器按钮",@"迷你播放器封面控件",@"顶部导航",@"发现页搜索",@"顶部分页标签",@"收藏按钮",
              @"个人页快捷按钮",@"设置行",@"设置开关容器",@"歌词区域",@"评论区域",@"播放页标题栏",@"听视频页面"];
 }
 static NSArray<NSString *> *SGComponentDetails(void) {
-    return @[@"BNPlayIndicatorView 独立玻璃容器",@"无法归类的紧凑控制按钮",@"按原生 action 识别 play/pause/togglePlay",@"按原生 action 识别 next/skip/forward",@"按原生 action 识别 open/present/expand/player",@"CircularSongCoverView 封面独立玻璃",@"MeNaviBar 原生导航材质",
+    return @[@"BNPlayIndicatorView 独立玻璃容器",@"仅处理 action 暂未归类的原生 UIControl",@"按原生 action 识别 play/pause/togglePlay",@"按原生 action 识别 next/skip/forward",@"按原生 action 识别 open/present/expand/player",@"CircularSongCoverView 封面独立玻璃",@"MeNaviBar 原生导航材质",
              @"STDiscovery 搜索框材质",@"PageItemCell 分页按钮逐项玻璃化",@"BNCollectButton 独立玻璃化",
              @"仅处理 MeNaviBar 内确认的小型按钮",@"SettingArrow/SwitchCell 行容器",@"SettingSwitchView 小型开关容器",
              @"ShortLyricCell 歌词表面",@"BNFeaturedCommentCell 评论表面",@"SongTabTitleView 标题表面",
@@ -41,6 +41,7 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
+@property(nonatomic,strong) UIButton *persistentCloseButton;
 @end
 @implementation SGSettingsController
 - (void)viewDidLoad {
@@ -63,11 +64,18 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
 
     [self setupStudioHeader];
     [self updateNavigationControls];
+    [self installPersistentCloseButton];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self updateNavigationControls];
+    [self installPersistentCloseButton];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.persistentCloseButton) [self.view bringSubviewToFront:self.persistentCloseButton];
 }
 
 - (void)updateNavigationControls {
@@ -87,12 +95,40 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
     self.navigationItem.rightBarButtonItem=nil;
 }
 
+- (void)installPersistentCloseButton {
+    if (!self.isViewLoaded) return;
+    if (!self.persistentCloseButton) {
+        UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
+        button.translatesAutoresizingMaskIntoConstraints=NO;
+        UIImage *image=[UIImage systemImageNamed:@"chevron.left"];
+        [button setImage:image forState:UIControlStateNormal];
+        button.tintColor=UIColor.labelColor;
+        button.backgroundColor=[UIColor.secondarySystemGroupedBackgroundColor colorWithAlphaComponent:0.96];
+        button.layer.cornerRadius=18.0;
+        button.layer.cornerCurve=kCACornerCurveContinuous;
+        button.layer.borderWidth=0.5;
+        button.layer.borderColor=[UIColor.separatorColor colorWithAlphaComponent:0.22].CGColor;
+        button.accessibilityLabel=@"退出 SodaGlass";
+        [button addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
+        [self.view addSubview:button];
+        [NSLayoutConstraint activateConstraints:@[
+            [button.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12.0],
+            [button.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
+            [button.widthAnchor constraintEqualToConstant:36.0],
+            [button.heightAnchor constraintEqualToConstant:36.0]
+        ]];
+        self.persistentCloseButton=button;
+    }
+    self.persistentCloseButton.hidden=NO;
+    [self.view bringSubviewToFront:self.persistentCloseButton];
+}
+
 - (void)setupStudioHeader {
     CGFloat width=MAX(self.view.bounds.size.width, UIScreen.mainScreen.bounds.size.width);
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,92)];
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,104)];
     header.backgroundColor=UIColor.clearColor;
 
-    UIView *content=[[UIView alloc] initWithFrame:CGRectMake(20,10,MAX(0,width-40),72)];
+    UIView *content=[[UIView alloc] initWithFrame:CGRectMake(20,22,MAX(0,width-40),72)];
     content.autoresizingMask=UIViewAutoresizingFlexibleWidth;
     content.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
     content.layer.cornerRadius=18.0;
@@ -145,12 +181,12 @@ static NSArray<NSString *> *SGComponentSymbols(void) {
     return section==0?4:section==1?8:section==2?9:section==3?3:section==4?5:section==5?3:section==6?2:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"全局",@"界面组件",@"播放相关",@"材质与动画",@"底栏",@"隐藏与精简",@"诊断工具",@"关于与维护"][section];
+    return @[@"总控与加载",@"界面独立控件",@"播放独立控件",@"玻璃参数",@"底栏标签",@"界面精简",@"诊断",@"维护"][section];
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if(section==0) return @"顶部为插件总开关；这里控制全局玻璃和底栏玻璃基础能力。";
-    if(section==1) return @"每个开关对应一个已确认的汽水音乐原生界面组件。";
-    if(section==2) return @"播放相关组件单独控制，避免整页套用同一种材质。";
+    if(section==0) return @"总开关关闭时所有玻璃效果停止；即时加载默认开启，用于动态标题和复用控件。";
+    if(section==1) return @"这里的开关均对应已确认的宿主类，不使用模糊功能名。";
+    if(section==2) return @"播放页按真实控件拆分，封面、控制按钮、歌词、评论和标题互不绑定。";
     if(section==4) return @"隐藏后剩余标签自动重排，至少保留一个入口。";
     if(section==5) return @"仅改变显示状态，不删除任何数据。";
     if(section==6) return @"诊断工具只读取运行时状态，不改变宿主数据。";
