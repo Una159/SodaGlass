@@ -1,0 +1,61 @@
+name: Release SodaGlass
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          brew install ldid dpkg
+          git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+
+      - name: Verify release version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          package_version="$(sed -n 's/^Version: //p' control)"
+          runtime_version="$(sed -n 's/^NSString \\* const SGPluginVersion = @"\\([^"]*\\)";/\\1/p' Sources/Core/SGCore.m)"
+          manifest_version="$(python3 -c 'import json; print(json.load(open("compatibility.json"))["pluginVersion"])')"
+          test "$tag_version" = "$package_version"
+          test "$package_version" = "$runtime_version"
+          test "$runtime_version" = "$manifest_version"
+          echo "Release version: $tag_version"
+
+      - name: Build package
+        run: |
+          make package FINALPACKAGE=1
+
+      - name: Verify release artifacts
+        run: |
+          mkdir -p dist "$RUNNER_TEMP/sodaglass-package"
+          cp packages/*.deb dist/
+          for f in dist/*.deb; do
+            dpkg-deb -I "$f"
+            dpkg-deb -x "$f" "$RUNNER_TEMP/sodaglass-package"
+          done
+          dylib="$(find "$RUNNER_TEMP/sodaglass-package" -type f -name SodaGlass.dylib -print -quit)"
+          test -n "$dylib" && test -s "$dylib"
+          cp "$dylib" dist/SodaGlass.dylib
+          xcrun lipo -archs dist/SodaGlass.dylib | grep -Eq '(^| )arm64( |$)'
+          shasum -a 256 dist/*.deb dist/*.dylib > dist/SHA256SUMS
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.deb dist/SodaGlass.dylib dist/SHA256SUMS \
+            --generate-notes \
+            --verify-tag \
+            --title "SodaGlass $GITHUB_REF_NAME"
