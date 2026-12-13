@@ -5,7 +5,7 @@
 #import "../../Adapters/Soda22/SGSoda22Adapter.h"
 
 static NSUInteger SGHealthPasses, SGHealthy, SGWarnings, SGHostDrops;
-static NSUInteger SGPreviousHosts;
+static NSUInteger SGPreviousPlaybackHosts;
 static NSString *SGLastWarning=@"none";
 
 static BOOL SGHealthVisibleInWindow(UIView *view, UIWindow *window) {
@@ -21,16 +21,17 @@ static BOOL SGHealthVisibleInWindow(UIView *view, UIWindow *window) {
 void SGPlaybackHealthObserve(UIWindow *window) {
     if (!window) return; SGHealthPasses++;
     NSArray<UIView *> *hosts=SGNativePlaybackLiveHosts();
-    NSUInteger live=0, compact=0, full=0;
+    NSUInteger compact=0, full=0;
     for (UIView *host in hosts) {
         if (!SGHealthVisibleInWindow(host,window)) continue;
-        live++;
         SGPlaybackHostRole role=SGNativePlaybackRoleForHost(host);
         if (role==SGPlaybackHostRoleCompact) compact++;
         else if (role==SGPlaybackHostRoleFull) full++;
     }
-    if (SGPreviousHosts>0 && live==0) SGHostDrops++;
-    SGPreviousHosts=live;
+    // Ignore lyrics/comments/unknown views: their list reuse is not a player-host drop.
+    NSUInteger playbackHosts=compact+full;
+    if (SGPreviousPlaybackHosts>0 && playbackHosts==0) SGHostDrops++;
+    SGPreviousPlaybackHosts=playbackHosts;
     SGChromeGeometry g=SGChromeCoordinatorGeometry();
     NSMutableArray *issues=[NSMutableArray array];
     if (compact>1) [issues addObject:@"multiple-visible-compact-hosts"];
