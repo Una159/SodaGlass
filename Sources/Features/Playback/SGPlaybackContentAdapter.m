@@ -2,7 +2,6 @@
 #import <objc/runtime.h>
 
 @interface SGPlaybackContentState : NSObject
-@property(nonatomic,strong) NSMapTable<UIView *,NSValue *> *frames;
 @property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *radii;
 @property(nonatomic,strong) NSMapTable<UIView *,NSString *> *cornerCurves;
 @property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *clips;
@@ -31,7 +30,6 @@ static SGPlaybackContentState *SGState(UIView *host) {
     SGPlaybackContentState *s=objc_getAssociatedObject(host,&SGContentStateKey);
     if (!s) {
         s=[SGPlaybackContentState new];
-        s.frames=[NSMapTable weakToStrongObjectsMapTable];
         s.radii=[NSMapTable weakToStrongObjectsMapTable];
         s.cornerCurves=[NSMapTable weakToStrongObjectsMapTable];
         s.clips=[NSMapTable weakToStrongObjectsMapTable];
@@ -45,9 +43,8 @@ void SGPlaybackContentAdapt(UIView *host, SGPlaybackHostRole role) {
     if (!host || (role!=SGPlaybackHostRoleCompact && role!=SGPlaybackHostRoleFull)) return;
     NSMutableArray<UIView *> *views=[NSMutableArray array]; SGCollect(host,views,0);
     SGPlaybackContentState *s=SGState(host);
-    CGFloat inset=role==SGPlaybackHostRoleCompact?8.0:12.0;
     for (UIView *v in views) {
-        if (![s.frames objectForKey:v]) [s.frames setObject:[NSValue valueWithCGRect:v.frame] forKey:v];
+        if (![v isKindOfClass:UIImageView.class] && ![v isKindOfClass:UIButton.class]) continue;
         if (![s.radii objectForKey:v]) [s.radii setObject:@(v.layer.cornerRadius) forKey:v];
         if (![s.cornerCurves objectForKey:v]) {
             if (@available(iOS 13.0, *)) {
@@ -69,11 +66,6 @@ void SGPlaybackContentAdapt(UIView *host, SGPlaybackHostRole role) {
             if (CGRectGetHeight(v.bounds)>=28 && CGRectGetHeight(v.bounds)<=64)
                 v.layer.cornerRadius=CGRectGetHeight(v.bounds)*0.5;
         }
-        // Tiny translation only for unconstrained direct children; avoids fighting host constraints.
-        if (v.superview==host && v.translatesAutoresizingMaskIntoConstraints && CGRectGetWidth(host.bounds)>120) {
-            CGRect f=[[s.frames objectForKey:v] CGRectValue];
-            if (role==SGPlaybackHostRoleCompact && CGRectGetMinX(f)<inset) { f.origin.x=inset; v.frame=f; }
-        }
         SGContentViews++;
     }
 }
@@ -81,10 +73,9 @@ void SGPlaybackContentAdapt(UIView *host, SGPlaybackHostRole role) {
 void SGPlaybackContentRestore(UIView *host) {
     SGPlaybackContentState *s=objc_getAssociatedObject(host,&SGContentStateKey);
     if (!s) return;
-    for (UIView *v in s.frames.keyEnumerator.allObjects) {
-        NSValue *f=[s.frames objectForKey:v]; NSNumber *r=[s.radii objectForKey:v];
+    for (UIView *v in s.radii.keyEnumerator.allObjects) {
+        NSNumber *r=[s.radii objectForKey:v];
         NSString *curve=[s.cornerCurves objectForKey:v]; NSNumber *clips=[s.clips objectForKey:v];
-        if (v.superview && v.translatesAutoresizingMaskIntoConstraints && f) v.frame=f.CGRectValue;
         if (r) v.layer.cornerRadius=r.doubleValue;
         if (curve) {
             if (@available(iOS 13.0, *)) {
