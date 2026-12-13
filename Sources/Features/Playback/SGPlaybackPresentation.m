@@ -74,9 +74,14 @@ NSString *SGPlaybackPresentationReport(void) {
     BOOL fullApplied=state.fullVisible && fullGlass && fullGlass.superview==state.fullHost;
     BOOL compactVisibleGlass=compactApplied && SGGlassActuallyVisible(compactGlass,state.compactHost);
     BOOL fullVisibleGlass=fullApplied && SGGlassActuallyVisible(fullGlass,state.fullHost);
-    return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ compactGlass=%@ fullGlass=%@ compactGlassVisible=%@ fullGlassVisible=%@ applied=%lu skipped=%lu note=attachment-and-visibility-not-visual-acceptance",
+    BOOL compactEffectActive=compactVisibleGlass && [compactGlass isKindOfClass:UIVisualEffectView.class] &&
+        ((UIVisualEffectView *)compactGlass).effect!=nil;
+    BOOL fullEffectActive=fullVisibleGlass && [fullGlass isKindOfClass:UIVisualEffectView.class] &&
+        ((UIVisualEffectView *)fullGlass).effect!=nil;
+    return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ compactGlass=%@ fullGlass=%@ compactGlassVisible=%@ fullGlassVisible=%@ compactEffect=%@ fullEffect=%@ applied=%lu skipped=%lu note=effect-presence-not-visual-acceptance",
         state.compactVisible?@"ready":@"waiting",state.fullVisible?@"ready":@"waiting",
         compactApplied?@"attached":@"not-attached",fullApplied?@"attached":@"not-attached",
         compactVisibleGlass?@"yes":@"no",fullVisibleGlass?@"yes":@"no",
+        compactEffectActive?@"active":@"inactive",fullEffectActive?@"active":@"inactive",
         (unsigned long)SGPresentationApplied,(unsigned long)SGPresentationSkipped];
 }
