@@ -878,6 +878,13 @@ static void sgRefresh(UIView *v) {
     NSString *visibleStatus=sgVisibleTabStatusInView(w,w);
     NSString *reportStatus=visibleStatus ?: (sgLastStatus.length ? [NSString stringWithFormat:@"%@（当前窗口无可见宿主）",sgLastStatus] : @"当前窗口无可见宿主");
     NSMutableString *report=[NSMutableString stringWithFormat:@"SodaGlass %@ | %@ | iOS %@ | snapshots=%lu\n底栏 requested=%d status=%@\n%@\n",SG_VERSION,NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"],UIDevice.currentDevice.systemVersion,(unsigned long)self.snapshots.count,sgTabEnabled(),reportStatus,SGThemeReport()];
+#ifndef SG_BUILD_REV
+#define SG_BUILD_REV "unknown"
+#endif
+#ifndef SG_BUILD_RUN
+#define SG_BUILD_RUN "local"
+#endif
+    [report insertString:[NSString stringWithFormat:@"build=%s | commit=%s\n",SG_BUILD_RUN,SG_BUILD_REV] atIndex:0];
     [report appendString:sgInteractionReport()];
     [report appendFormat:@"%@\n",SGNativePlaybackCapabilityReport()];
     [report appendFormat:@"%@\n",SGPlaybackStateReport()];
