@@ -21,13 +21,18 @@ void SGPlaybackStateRefresh(void) {
     UIView *previousCompact=SGState.compactHost;
     UIView *previousFull=SGState.fullHost;
     UIView *nextCompact=nil, *nextFull=nil;
+    CGFloat bestCompactArea=0, bestFullArea=0;
     for (UIView *host in SGNativePlaybackLiveHosts()) {
         if (!SGVisible(host)) continue;
         SGPlaybackHostRole role=SGNativePlaybackRoleForHost(host);
-        if (role==SGPlaybackHostRoleCompact && (!nextCompact || host==previousCompact))
+        CGFloat area=CGRectGetWidth(host.bounds)*CGRectGetHeight(host.bounds);
+        if (role==SGPlaybackHostRoleCompact && (host==previousCompact || (!nextCompact && area>0) || (nextCompact!=previousCompact && area>bestCompactArea))) {
             nextCompact=host;
-        else if (role==SGPlaybackHostRoleFull && (!nextFull || host==previousFull))
+            bestCompactArea=area;
+        } else if (role==SGPlaybackHostRoleFull && (host==previousFull || (!nextFull && area>0) || (nextFull!=previousFull && area>bestFullArea))) {
             nextFull=host;
+            bestFullArea=area;
+        }
     }
     SGState.compactHost=nextCompact;
     SGState.fullHost=nextFull;
