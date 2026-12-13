@@ -154,7 +154,6 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
-@property(nonatomic,strong) UIButton *persistentCloseButton;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,UILabel *> *parameterValueLabels;
 @end
 @implementation SGSettingsController
@@ -179,19 +178,12 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
     [self setupStudioHeader];
     [self updateNavigationControls];
-    [self installPersistentCloseButton];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     SGCachedHealthSnapshot=nil;
     [self updateNavigationControls];
-    [self installPersistentCloseButton];
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    if (self.persistentCloseButton && self.view.subviews.lastObject!=self.persistentCloseButton) [self.view bringSubviewToFront:self.persistentCloseButton];
 }
 
 - (void)updateNavigationControls {
@@ -209,34 +201,6 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         self.navigationItem.leftBarButtonItem.accessibilityLabel=@"关闭";
     }
     self.navigationItem.rightBarButtonItem=nil;
-}
-
-- (void)installPersistentCloseButton {
-    if (!self.isViewLoaded) return;
-    if (!self.persistentCloseButton) {
-        UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
-        button.translatesAutoresizingMaskIntoConstraints=NO;
-        UIImage *image=[UIImage systemImageNamed:@"chevron.left"];
-        [button setImage:image forState:UIControlStateNormal];
-        button.tintColor=UIColor.labelColor;
-        button.backgroundColor=[UIColor.secondarySystemGroupedBackgroundColor colorWithAlphaComponent:0.96];
-        button.layer.cornerRadius=18.0;
-        button.layer.cornerCurve=kCACornerCurveContinuous;
-        button.layer.borderWidth=0.5;
-        button.layer.borderColor=[UIColor.separatorColor colorWithAlphaComponent:0.22].CGColor;
-        button.accessibilityLabel=@"退出 SodaGlass";
-        [button addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
-        [self.view addSubview:button];
-        [NSLayoutConstraint activateConstraints:@[
-            [button.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12.0],
-            [button.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
-            [button.widthAnchor constraintEqualToConstant:36.0],
-            [button.heightAnchor constraintEqualToConstant:36.0]
-        ]];
-        self.persistentCloseButton=button;
-    }
-    self.persistentCloseButton.hidden=NO;
-    [self.view bringSubviewToFront:self.persistentCloseButton];
 }
 
 - (void)setupStudioHeader {
