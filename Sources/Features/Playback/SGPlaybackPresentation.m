@@ -34,7 +34,20 @@ static void SGApplyGlass(UIView *host, SGPlaybackHostRole role) {
     if (!host || (role!=SGPlaybackHostRoleCompact && role!=SGPlaybackHostRoleFull)) { SGPresentationSkipped++; return; }
     UIView *glass=SGGlassForHost(host,role);
     if (glass.superview!=host) {
-        [host insertSubview:glass atIndex:0];
+        // The native mini-player already owns a BlurView. Place our material
+        // above that background, but below song information and controls.
+        UIView *nativeBlur=nil;
+        if (role==SGPlaybackHostRoleCompact) {
+            for (UIView *child in host.subviews) {
+                NSString *name=NSStringFromClass(child.class);
+                if ([name isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView8BlurView"]) {
+                    nativeBlur=child;
+                    break;
+                }
+            }
+        }
+        if (nativeBlur) [host insertSubview:glass aboveSubview:nativeBlur];
+        else [host insertSubview:glass atIndex:0];
         SGPresentationApplied++;
     }
     SGPlaybackTransitionPhase phase=SGPlaybackTransitionCurrentPhase();
