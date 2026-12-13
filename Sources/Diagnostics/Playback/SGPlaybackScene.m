@@ -14,6 +14,12 @@ static NSUInteger SGFullControllerTreeHits;
 static NSUInteger SGFullControllerVisibleHits;
 static BOOL SGFullControllerSeenThisPass;
 static BOOL SGFullControllerVisibleThisPass;
+static BOOL SGFullControllerWasPresent;
+static BOOL SGFullControllerWasVisible;
+static NSUInteger SGFullControllerEnterEdges;
+static NSUInteger SGFullControllerExitEdges;
+static NSUInteger SGFullControllerShowEdges;
+static NSUInteger SGFullControllerHideEdges;
 
 static UIViewController *SGTopController(UIViewController *vc) {
     while (vc) {
@@ -125,6 +131,12 @@ void SGPlaybackSceneCapture(UIWindow *window) {
     SGCollectFullEvidenceInControllerTree(window.rootViewController,visitedControllers);
     if (SGFullControllerSeenThisPass) SGFullControllerTreeHits++;
     if (SGFullControllerVisibleThisPass) SGFullControllerVisibleHits++;
+    if (SGFullControllerSeenThisPass && !SGFullControllerWasPresent) SGFullControllerEnterEdges++;
+    if (!SGFullControllerSeenThisPass && SGFullControllerWasPresent) SGFullControllerExitEdges++;
+    if (SGFullControllerVisibleThisPass && !SGFullControllerWasVisible) SGFullControllerShowEdges++;
+    if (!SGFullControllerVisibleThisPass && SGFullControllerWasVisible) SGFullControllerHideEdges++;
+    SGFullControllerWasPresent=SGFullControllerSeenThisPass;
+    SGFullControllerWasVisible=SGFullControllerVisibleThisPass;
     // Settings surfaces contain the persistent mini player but are not playback scenes.
     // Excluding them keeps Full-player scene concentration meaningful.
     NSString *lower=scene.lowercaseString;
@@ -206,7 +218,7 @@ NSString *SGPlaybackSceneReport(void) {
         [fullRootEvidence addObject:[NSString stringWithFormat:@"%@ hits=%@",key,SGFullRootEvidence[key]]];
         if (fullRootEvidence.count>=16) break;
     }
-    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n页面切换差分=%@\nRecommend根层取证=%@\nFull控制器树=passes:%lu presentPasses:%lu visiblePasses:%lu\nFull根层取证=%@\n",
+    return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n页面切换差分=%@\nRecommend根层取证=%@\nFull控制器树=passes:%lu presentPasses:%lu visiblePasses:%lu enter:%lu exit:%lu show:%lu hide:%lu current=%@/%@\nFull根层取证=%@\n",
         [rows componentsJoinedByString:@"\n"],
         shared.count?[shared componentsJoinedByString:@", "]:@"暂无",
         exclusive.count?[exclusive componentsJoinedByString:@", "]:@"暂无",
@@ -215,6 +227,12 @@ NSString *SGPlaybackSceneReport(void) {
         (unsigned long)SGFullControllerTreePasses,
         (unsigned long)SGFullControllerTreeHits,
         (unsigned long)SGFullControllerVisibleHits,
+        (unsigned long)SGFullControllerEnterEdges,
+        (unsigned long)SGFullControllerExitEdges,
+        (unsigned long)SGFullControllerShowEdges,
+        (unsigned long)SGFullControllerHideEdges,
+        SGFullControllerSeenThisPass?@"present":@"absent",
+        SGFullControllerVisibleThisPass?@"visible":@"hidden",
         fullRootEvidence.count?[fullRootEvidence componentsJoinedByString:@" | "]:@"暂无"];
 
 }
