@@ -143,8 +143,16 @@ void SGNativePlaybackRefreshConfirmedHooks(UIWindow *window) {
     SGHookPlaybackClass(compact);
     if (!window || !SGCompactRecoveryPending) return;
     SGCompactRecoveryPending=NO;
+    // The mini-player may live in a separate visible UIWindow in the same scene.
+    // Scan each scene window once; preserve the aggregate traversal budget.
     NSUInteger remaining=5000;
-    SGRecoverCompactViews(window,compact,0,&remaining);
+    UIWindowScene *scene=window.windowScene;
+    NSArray<UIWindow *> *windows=scene ? scene.windows : @[window];
+    for (UIWindow *candidate in windows) {
+        if (!remaining) break;
+        if (candidate.hidden || candidate.alpha<=0.05) continue;
+        SGRecoverCompactViews(candidate,compact,0,&remaining);
+    }
 }
 
 NSArray<UIView *> *SGNativePlaybackLiveHosts(void) {
