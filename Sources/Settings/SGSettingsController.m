@@ -113,6 +113,7 @@ static NSArray<NSString *> *SGManagedPreferenceKeys(void) {
     NSMutableArray<NSString *> *keys=[NSMutableArray arrayWithArray:@[
         @"SodaGlass.enabled",@"SodaGlass.modulesEnabled",@"SodaGlass.instantGlass",
         @"SodaGlass.tabTransparent",@"SodaGlass.experimentalProxy",
+        @"SodaGlass.module.playback",@"SodaGlass.module.buttons",@"SodaGlass.module.navigation",@"SodaGlass.module.search",
         @"SodaGlass.migration.nativeGlassDefault.v1",
         @"SodaGlass.material",@"SodaGlass.globalRadius",@"SodaGlass.globalAlpha",
         @"SodaGlass.radius",@"SodaGlass.alpha",@"SodaGlass.inset",@"SodaGlass.lift",
@@ -127,7 +128,7 @@ static NSDictionary *SGExportConfiguration(void) {
     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
     for (NSString *key in SGManagedPreferenceKeys()) {
         id value=[defaults objectForKey:key];
-        if ([value isKindOfClass:NSNumber.class] || [value isKindOfClass:NSString.class]) prefs[key]=value;
+        if ([value isKindOfClass:NSNumber.class]) prefs[key]=value;
     }
     return @{
         @"schema": @1,
@@ -143,15 +144,23 @@ static NSString *SGConfigurationJSON(void) {
 }
 static NSUInteger SGImportConfiguration(NSString *json) {
     NSData *data=[json dataUsingEncoding:NSUTF8StringEncoding];
-    if (!data) return 0;
+    if (!data || data.length>65536) return 0;
     NSDictionary *root=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    NSDictionary *prefs=[root isKindOfClass:NSDictionary.class] ? root[@"preferences"] : nil;
+    if (![root isKindOfClass:NSDictionary.class] || ![root[@"plugin"] isEqual:@"SodaGlass"] || ![root[@"schema"] isEqual:@1]) return 0;
+    NSDictionary *prefs=root[@"preferences"];
     if (![prefs isKindOfClass:NSDictionary.class]) return 0;
     NSSet *allowed=[NSSet setWithArray:SGManagedPreferenceKeys()];
+    NSDictionary *ranges=@{@"SodaGlass.material":@[@0,@2],@"SodaGlass.globalRadius":@[@8,@48],@"SodaGlass.globalAlpha":@[@0.4,@1],@"SodaGlass.radius":@[@10,@36],@"SodaGlass.alpha":@[@0.4,@1],@"SodaGlass.inset":@[@0,@30],@"SodaGlass.lift":@[@0,@12]};
     NSUInteger applied=0;
     for (NSString *key in prefs) {
         id value=prefs[key];
         if (![allowed containsObject:key] || ![value isKindOfClass:NSNumber.class]) continue;
+        NSArray *range=ranges[key];
+        double number=[value doubleValue];
+        if (range) {
+            if (!(number >= [range[0] doubleValue] && number <= [range[1] doubleValue])) continue;
+            if ([key isEqualToString:@"SodaGlass.material"] && number != [value integerValue]) continue;
+        } else if (number!=0 && number!=1) continue;
         [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
         applied++;
     }
