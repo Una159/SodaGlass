@@ -399,7 +399,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     if (!self.detailSection) {
-        NSInteger index=path.section==0?path.row:path.section==1?(@[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row]).integerValue:8;
+        NSInteger index=path.section==0?path.row:path.section==1?[@[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row] integerValue]:8;
         NSArray *symbols=@[@"sparkles",@"square.grid.2x2",@"music.note",@"paintbrush",@"rectangle.bottomthird.inset.filled",@"eye.slash",@"waveform.path.ecg",@"folder",@"info.circle",@"clock",@"checkmark.shield",@"exclamationmark.shield",@"checklist",@"speedometer",@"flask",@"doc.text"];
         UITableViewCell *entry=[self baseCell:[self sectionNames][index] detail:nil symbol:symbols[index]];
         entry.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
@@ -593,7 +593,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
     if (!self.detailSection) {
-        NSInteger index=path.section==0?path.row:path.section==1?(@[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row]).integerValue:8;
+        NSInteger index=path.section==0?path.row:path.section==1?[@[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row] integerValue]:8;
         SGSettingsController *child=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
         child.detailSection=@(index);
         child.hostWindow=self.hostWindow;
