@@ -6,6 +6,7 @@
 
 static NSUInteger SGHealthPasses, SGHealthy, SGWarnings, SGHostDrops;
 static NSUInteger SGPreviousPlaybackHosts;
+static NSUInteger SGLastCompactHosts, SGLastFullHosts, SGPassesWithPlaybackHosts;
 static NSString *SGLastWarning=@"none";
 
 static BOOL SGHealthVisibleInWindow(UIView *view, UIWindow *window) {
@@ -30,6 +31,9 @@ void SGPlaybackHealthObserve(UIWindow *window) {
     }
     // Ignore lyrics/comments/unknown views: their list reuse is not a player-host drop.
     NSUInteger playbackHosts=compact+full;
+    SGLastCompactHosts=compact;
+    SGLastFullHosts=full;
+    if (playbackHosts>0) SGPassesWithPlaybackHosts++;
     if (SGPreviousPlaybackHosts>0 && playbackHosts==0) SGHostDrops++;
     SGPreviousPlaybackHosts=playbackHosts;
     SGChromeGeometry g=SGChromeCoordinatorGeometry();
@@ -43,6 +47,9 @@ void SGPlaybackHealthObserve(UIWindow *window) {
 }
 
 NSString *SGPlaybackHealthReport(void) {
-    return [NSString stringWithFormat:@"playbackHealth passes=%lu healthy=%lu warnings=%lu hostDrops=%lu last=%@",
-        (unsigned long)SGHealthPasses,(unsigned long)SGHealthy,(unsigned long)SGWarnings,(unsigned long)SGHostDrops,SGLastWarning];
+    return [NSString stringWithFormat:@"playbackHealth passes=%lu healthy=%lu warnings=%lu hostDrops=%lu last=%@ hostVisibility=%@ compactVisible=%lu fullVisible=%lu passesWithHosts=%lu/%lu note=health-is-not-adaptation",
+        (unsigned long)SGHealthPasses,(unsigned long)SGHealthy,(unsigned long)SGWarnings,(unsigned long)SGHostDrops,SGLastWarning,
+        (SGLastCompactHosts+SGLastFullHosts)>0?@"observed":@"not-observed",
+        (unsigned long)SGLastCompactHosts,(unsigned long)SGLastFullHosts,
+        (unsigned long)SGPassesWithPlaybackHosts,(unsigned long)SGHealthPasses];
 }
