@@ -2,6 +2,12 @@
 #import "../Core/SGCore.h"
 #import "../Diagnostics/SGDiagnostics.h"
 #import "../../SGTheme.h"
+#ifndef SG_BUILD_REV
+#define SG_BUILD_REV "unknown"
+#endif
+#ifndef SG_BUILD_RUN
+#define SG_BUILD_RUN "local"
+#endif
 
 static SGSettingsRefreshHandler SGRefreshHandler;
 static SGSettingsVisibleTabsProvider SGVisibleTabsProvider;
@@ -280,7 +286,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (!self.detailSection) return section==0?6:section==1?2:1;
     section=self.detailSection.integerValue;
-    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?7:section==7?4:2;
+    return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?7:section==7?4:7;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (!self.detailSection) return @[@"功能设置",@"高级功能",@"关于与支持"][section];
@@ -519,12 +525,19 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
         if(path.row>=2) cell.textLabel.textColor=path.row==3?UIColor.systemRedColor:UIColor.labelColor;
     } else {
-        NSArray *titles=@[@"关于 SodaGlass",@"兼容性"];
-        NSArray *details=@[[NSString stringWithFormat:@"版本 %@ · 模块化 Liquid Glass 运行时",SGPluginVersion],
-                           [NSString stringWithFormat:@"当前宿主 %@ · 目标汽水音乐 22.0.0",SGHostVersion()]];
-        NSArray *symbols=@[@"info.circle",@"checkmark.shield"];
+        NSArray *titles=@[@"关于 SodaGlass",@"兼容性",@"构建信息",@"项目维护者",@"开源项目",@"开源许可证",@"问题反馈"];
+        NSArray *details=@[[NSString stringWithFormat:@"版本 %@ · Liquid Glass",SGPluginVersion],
+                           [NSString stringWithFormat:@"当前宿主 %@ · iOS %@",SGHostVersion(),UIDevice.currentDevice.systemVersion],
+                           [NSString stringWithFormat:@"Build %s · Commit %s",SG_BUILD_RUN,SG_BUILD_REV],
+                           @"Una159",
+                           @"Una159/SodaGlass",
+                           @"MIT · 查看仓库许可声明",
+                           @"GitHub Issues"];
+        NSArray *symbols=@[@"info.circle",@"checkmark.shield",@"hammer",@"person.crop.circle",@"link",@"doc.text",@"bubble.left"];
         cell=[self baseCell:titles[path.row] detail:details[path.row] symbol:symbols[path.row]];
-        cell.selectionStyle=UITableViewCellSelectionStyleNone;
+        BOOL link=path.row>=4;
+        cell.selectionStyle=link?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;
+        if(link) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     }
     if(!cell) cell=[self baseCell:@"" detail:nil symbol:@"circle"];
     return cell;
@@ -546,7 +559,11 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         return;
     }
     path=[NSIndexPath indexPathForRow:path.row inSection:self.detailSection.integerValue];
-    if(path.section==6 && path.row==5){
+    if(path.section==8 && path.row>=4){
+        NSArray *links=@[@"https://github.com/Una159/SodaGlass",@"https://github.com/Una159/SodaGlass/blob/main/LICENSE",@"https://github.com/Una159/SodaGlass/issues"];
+        NSURL *url=[NSURL URLWithString:links[path.row-4]];
+        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+    } else if(path.section==6 && path.row==5){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
     } else if(path.section==6 && path.row==6){
