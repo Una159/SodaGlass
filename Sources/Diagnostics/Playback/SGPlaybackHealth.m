@@ -8,12 +8,22 @@ static NSUInteger SGHealthPasses, SGHealthy, SGWarnings, SGHostDrops;
 static NSUInteger SGPreviousHosts;
 static NSString *SGLastWarning=@"none";
 
+static BOOL SGHealthVisibleInWindow(UIView *view, UIWindow *window) {
+    if (!view || !window || view.window!=window) return NO;
+    if (CGRectIsEmpty(view.bounds) || CGRectGetWidth(view.bounds)<=1 || CGRectGetHeight(view.bounds)<=1) return NO;
+    for (UIView *ancestor=view; ancestor; ancestor=ancestor.superview)
+        if (ancestor.hidden || ancestor.alpha<=0.05) return NO;
+    CGRect frame=[view convertRect:view.bounds toView:window];
+    return CGRectIntersectsRect(frame,window.bounds);
+}
+
+
 void SGPlaybackHealthObserve(UIWindow *window) {
     if (!window) return; SGHealthPasses++;
     NSArray<UIView *> *hosts=SGNativePlaybackLiveHosts();
     NSUInteger live=0, compact=0, full=0;
     for (UIView *host in hosts) {
-        if (!host.window || host.hidden || host.alpha<0.05) continue;
+        if (!SGHealthVisibleInWindow(host,window)) continue;
         live++;
         SGPlaybackHostRole role=SGNativePlaybackRoleForHost(host);
         if (role==SGPlaybackHostRoleCompact) compact++;
