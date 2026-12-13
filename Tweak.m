@@ -949,6 +949,7 @@ static void sgMaintenanceTick(void) {
             sgRefresh(active);
         }
         if (active && sgEnabled() && !protectedMode) {
+            SGNativePlaybackRefreshConfirmedHooks();
             SGPlaybackDiscoveryObserveTree(active);
             SGPlaybackSceneCapture(active);
             SGPlaybackStateRefresh();
