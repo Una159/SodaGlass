@@ -209,6 +209,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     SGCachedHealthSnapshot=nil;
+    if (!self.detailSection) [self setupStudioHeader];
     [self.tableView reloadData];
     [self updateNavigationControls];
 }
