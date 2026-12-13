@@ -282,12 +282,12 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     }
 }
 
-- (NSArray<NSString *> *)sectionNames { return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于",@"生命周期管理",@"兼容性管理",@"异常保护",@"功能自检",@"性能管理",@"实验性功能"]; }
+- (NSArray<NSString *> *)sectionNames { return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于",@"生命周期管理",@"兼容性管理",@"异常保护",@"功能自检",@"性能管理",@"实验性功能",@"日志管理"]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.detailSection ? 1 : 3; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (!self.detailSection) return section==0?6:section==1?8:1;
+    if (!self.detailSection) return section==0?6:section==1?9:1;
     section=self.detailSection.integerValue;
-    if (section>=9) return section==9?2:1;
+    if (section>=9) return (section==9 || section==15)?2:1;
     return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?7:section==7?4:7;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -380,13 +380,14 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     if (!self.detailSection) {
-        NSInteger index=path.section==0?path.row:path.section==1?[@9,@13,@10,@11,@14,@12,@6,@7][path.row].integerValue:8;
-        NSArray *symbols=@[@"sparkles",@"square.grid.2x2",@"music.note",@"paintbrush",@"rectangle.bottomthird.inset.filled",@"eye.slash",@"waveform.path.ecg",@"folder",@"info.circle",@"clock",@"checkmark.shield",@"exclamationmark.shield",@"checklist",@"speedometer",@"flask"];
+        NSInteger index=path.section==0?path.row:path.section==1?[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row].integerValue:8;
+        NSArray *symbols=@[@"sparkles",@"square.grid.2x2",@"music.note",@"paintbrush",@"rectangle.bottomthird.inset.filled",@"eye.slash",@"waveform.path.ecg",@"folder",@"info.circle",@"clock",@"checkmark.shield",@"exclamationmark.shield",@"checklist",@"speedometer",@"flask",@"doc.text"];
         UITableViewCell *entry=[self baseCell:[self sectionNames][index] detail:nil symbol:symbols[index]];
         entry.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
         return entry;
     }
     path=[NSIndexPath indexPathForRow:path.row inSection:self.detailSection.integerValue];
+    if(path.section==15) path=[NSIndexPath indexPathForRow:path.row+5 inSection:6];
     if(path.section==13 || path.section==14) {
         BOOL performance=path.section==13;
         UITableViewCell *entry=[self baseCell:performance?@"即时玻璃加载":@"悬浮底栏玻璃" detail:performance?@"控制已有即时加载策略":@"使用已有悬浮底栏配置，与运行设置同步" symbol:performance?@"bolt.fill":@"capsule"];
@@ -537,7 +538,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
             NSUInteger i=path.row-5;
             cell=[self baseCell:titles[i] detail:details[i] symbol:symbols[i]];
             cell.selectionStyle=UITableViewCellSelectionStyleDefault;
-            if(path.row==3) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+            if(path.row==5) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
         }
     } else if(path.section==7){
         NSArray *titles=@[@"复制配置 JSON",@"从剪贴板导入配置",@"重置外观参数",@"恢复全部默认设置"];
@@ -573,7 +574,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
     if (!self.detailSection) {
-        NSInteger index=path.section==0?path.row:path.section==1?[@9,@13,@10,@11,@14,@12,@6,@7][path.row].integerValue:8;
+        NSInteger index=path.section==0?path.row:path.section==1?[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row].integerValue:8;
         SGSettingsController *child=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
         child.detailSection=@(index);
         child.hostWindow=self.hostWindow;
@@ -581,6 +582,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         return;
     }
     path=[NSIndexPath indexPathForRow:path.row inSection:self.detailSection.integerValue];
+    if(path.section==15) path=[NSIndexPath indexPathForRow:path.row+5 inSection:6];
     if(path.section>=9) return;
     if(path.section==8 && path.row>=4){
         NSArray *links=@[@"https://github.com/Una159/SodaGlass",@"https://github.com/Una159/SodaGlass/blob/main/LICENSE",@"https://github.com/Una159/SodaGlass/issues"];
