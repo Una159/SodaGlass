@@ -9,6 +9,7 @@ static NSMutableDictionary<NSString *,NSValue *> *SGOriginalMove;
 static NSMutableDictionary<NSString *,NSValue *> *SGOriginalLayout;
 static NSMapTable<Class,NSValue *> *SGMoveByClass;
 static NSMapTable<Class,NSValue *> *SGLayoutByClass;
+static NSMutableSet<Class> *SGHookedPlaybackClasses;
 
 static BOOL SGPlaybackExactClass(Class cls) {
     return cls && SGSodaSurfaceForClassName(NSStringFromClass(cls)) == SGSodaSurfacePlayback;
@@ -71,6 +72,8 @@ static void SGPlaybackLayoutSubviews(id self, SEL _cmd) {
 }
 
 static void SGHookPlaybackClass(Class cls) {
+    if (!cls || [SGHookedPlaybackClasses containsObject:cls]) return;
+    [SGHookedPlaybackClasses addObject:cls];
     NSString *name=NSStringFromClass(cls);
     Method move=class_getInstanceMethod(cls,@selector(didMoveToWindow));
     Method layout=class_getInstanceMethod(cls,@selector(layoutSubviews));
@@ -104,6 +107,7 @@ void SGNativePlaybackInstall(SGNativePlaybackHostHandler handler) {
         SGOriginalLayout=[NSMutableDictionary dictionary];
         SGMoveByClass=[NSMapTable strongToStrongObjectsMapTable];
         SGLayoutByClass=[NSMapTable strongToStrongObjectsMapTable];
+        SGHookedPlaybackClasses=[NSMutableSet set];
         unsigned int count=0;
         Class *classes=objc_copyClassList(&count);
         for (unsigned int i=0;i<count;i++) {
@@ -112,6 +116,16 @@ void SGNativePlaybackInstall(SGNativePlaybackHostHandler handler) {
         }
         free(classes);
     });
+}
+
+void SGNativePlaybackRefreshConfirmedHooks(void) {
+    // Soda 22 may load the mini-player framework after tweak initialization.
+    // Refresh only runtime-confirmed compact hosts; never auto-promote discovery candidates.
+    if (!SGHookedPlaybackClasses) return;
+    Class compact=NSClassFromString(@"BNPlayInterface.BNPlayIndicatorView");
+    if (compact && [compact isSubclassOfClass:UIView.class] &&
+        SGSodaPlaybackRoleForClassName(NSStringFromClass(compact))==SGSodaPlaybackRoleCompact)
+        SGHookPlaybackClass(compact);
 }
 
 NSArray<UIView *> *SGNativePlaybackLiveHosts(void) {
