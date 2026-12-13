@@ -215,7 +215,11 @@ NSString *SGPlaybackSceneReport(void) {
     NSMutableArray *fullRootEvidence=[NSMutableArray array];
     NSArray *fullRootKeys=[SGFullRootEvidence keysSortedByValueUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) { return [b compare:a]; }];
     for (NSString *key in fullRootKeys) {
-        [fullRootEvidence addObject:[NSString stringWithFormat:@"%@ hits=%@",key,SGFullRootEvidence[key]]];
+        NSUInteger hits=[SGFullRootEvidence[key] unsignedIntegerValue];
+        NSUInteger denominator=MAX((NSUInteger)1,SGFullControllerVisibleHits);
+        NSUInteger coverage=MIN((NSUInteger)100,(hits*100)/denominator);
+        [fullRootEvidence addObject:[NSString stringWithFormat:@"%@ hits=%lu coverage=%lu%%",
+            key,(unsigned long)hits,(unsigned long)coverage]];
         if (fullRootEvidence.count>=16) break;
     }
     return [NSString stringWithFormat:@"===== PLAYBACK SCENES =====\n%@\n跨场景(Mini证据)=%@\n单场景(Full证据)=%@\n页面切换差分=%@\nRecommend根层取证=%@\nFull控制器树=passes:%lu presentPasses:%lu visiblePasses:%lu enter:%lu exit:%lu show:%lu hide:%lu current=%@/%@\nFull根层取证=%@\n",
