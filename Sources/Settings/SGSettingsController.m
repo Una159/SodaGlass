@@ -54,9 +54,17 @@ static NSString *SGHostVersion(void) {
     return [v isKindOfClass:NSString.class] && v.length ? v : @"未知";
 }
 
+// Diagnostic rows share a short-lived read-only snapshot instead of repeatedly
+// requesting runtime state during table scrolling.
+static NSDictionary<NSString *,id> *SGCachedHealthSnapshot;
+static NSTimeInterval SGHealthSnapshotTime;
 static NSDictionary<NSString *,id> *SGAdapterHealthSnapshot(void) {
+    NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+    if (SGCachedHealthSnapshot && now-SGHealthSnapshotTime<2.0) return SGCachedHealthSnapshot;
     NSDictionary *snapshot=SGCompatibilityProvider ? SGCompatibilityProvider() : nil;
-    return [snapshot isKindOfClass:NSDictionary.class] ? snapshot : @{};
+    SGCachedHealthSnapshot=[snapshot isKindOfClass:NSDictionary.class] ? [snapshot copy] : @{};
+    SGHealthSnapshotTime=now;
+    return SGCachedHealthSnapshot;
 }
 static NSString *SGAdapterHealthSummary(void) {
     NSString *name=SGAdapterHealthSnapshot()[@"stateName"];
@@ -176,13 +184,14 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    SGCachedHealthSnapshot=nil;
     [self updateNavigationControls];
     [self installPersistentCloseButton];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    if (self.persistentCloseButton) [self.view bringSubviewToFront:self.persistentCloseButton];
+    if (self.persistentCloseButton && self.view.subviews.lastObject!=self.persistentCloseButton) [self.view bringSubviewToFront:self.persistentCloseButton];
 }
 
 - (void)updateNavigationControls {
@@ -312,16 +321,24 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     return nil;
 }
 - (UITableViewCell *)baseCell:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
-    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    static NSString * const reuseID=@"SGSettingsSubtitle";
+    UITableViewCell *cell=[self.tableView dequeueReusableCellWithIdentifier:reuseID];
+    if (!cell) {
+        cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuseID];
+        UIView *selected=[UIView new];
+        selected.backgroundColor=UIColor.tertiarySystemFillColor;
+        cell.selectedBackgroundView=selected;
+    }
+    cell.accessoryView=nil;
+    cell.accessoryType=UITableViewCellAccessoryNone;
+    cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+    cell.textLabel.textColor=UIColor.labelColor;
     cell.textLabel.text=title; cell.detailTextLabel.text=detail; cell.detailTextLabel.numberOfLines=2;
     if(@available(iOS 13.0,*)){ cell.imageView.image=[UIImage systemImageNamed:symbol]; cell.imageView.tintColor=UIColor.systemBlueColor; }
     cell.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
     cell.textLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
     cell.detailTextLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     cell.detailTextLabel.textColor=UIColor.secondaryLabelColor;
-    UIView *selected=[UIView new];
-    selected.backgroundColor=UIColor.tertiarySystemFillColor;
-    cell.selectedBackgroundView=selected;
     return cell;
 }
 - (void)changed:(UISwitch *)sender {
