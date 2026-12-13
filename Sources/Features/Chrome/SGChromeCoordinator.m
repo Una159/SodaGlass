@@ -8,7 +8,9 @@ static __weak UIView *SGLastTab;
 static __weak UIView *SGLastPlayer;
 
 static BOOL SGVisible(UIView *v, UIWindow *w) {
-    if (!v || !w || v.window!=w || v.hidden || v.alpha<0.05) return NO;
+    if (!v || !w || v.window!=w || CGRectIsEmpty(v.bounds)) return NO;
+    for (UIView *ancestor=v; ancestor; ancestor=ancestor.superview)
+        if (ancestor.hidden || ancestor.alpha<=0.05) return NO;
     CGRect r=[v convertRect:v.bounds toView:w];
     return !CGRectIsNull(r) && !CGRectIsEmpty(CGRectIntersection(r,w.bounds));
 }
@@ -37,10 +39,12 @@ void SGChromeCoordinatorRefresh(UIWindow *window) {
     SGPlaybackStateRefresh();
     SGPlaybackStateSnapshot *s=SGPlaybackStateCurrent();
     UITabBar *tab=SGFindTab(window,window,0);
-    UIView *player=s.fullVisible?s.fullHost:(s.compactVisible?s.compactHost:nil);
+    BOOL fullHere=s.fullVisible && SGVisible(s.fullHost,window);
+    BOOL compactHere=s.compactVisible && SGVisible(s.compactHost,window);
+    UIView *player=fullHere?s.fullHost:(compactHere?s.compactHost:nil);
     SGChromeCoordinationMode mode=SGChromeCoordinationModeIdle;
-    if (s.fullVisible) mode=SGChromeCoordinationModeFullPlayer;
-    else if (s.compactVisible) mode=SGChromeCoordinationModeCompactPlayer;
+    if (fullHere) mode=SGChromeCoordinationModeFullPlayer;
+    else if (compactHere) mode=SGChromeCoordinationModeCompactPlayer;
     else if (tab) mode=SGChromeCoordinationModeTabOnly;
     BOOL overlap=NO; CGFloat gap=SGGap(window,player,tab,&overlap);
     CGRect tr=tab?[tab convertRect:tab.bounds toView:window]:CGRectZero;
