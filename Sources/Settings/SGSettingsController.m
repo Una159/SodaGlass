@@ -260,8 +260,13 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)close {
     void (^finish)(void)=^{ if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); };
     if (self.navigationController && self.navigationController.viewControllers.firstObject!=self) {
-        [self.navigationController popViewControllerAnimated:YES];
-        finish();
+        UINavigationController *navigation=self.navigationController;
+        [navigation popViewControllerAnimated:YES];
+        id<UIViewControllerTransitionCoordinator> coordinator=navigation.transitionCoordinator;
+        BOOL scheduled=coordinator && [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            if (!context.isCancelled) dispatch_async(dispatch_get_main_queue(),finish);
+        }];
+        if (!scheduled) dispatch_async(dispatch_get_main_queue(),finish);
     } else {
         [self dismissViewControllerAnimated:YES completion:finish];
     }
