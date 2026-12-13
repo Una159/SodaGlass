@@ -16,12 +16,21 @@ static BOOL SGVisible(UIView *v) {
 
 void SGPlaybackStateRefresh(void) {
     if (!SGState) SGState=[SGPlaybackStateSnapshot new];
-    SGState.compactHost=nil; SGState.fullHost=nil;
+    // A weak host set has no stable iteration order. Preserve the current visible
+    // instance across refreshes rather than switching glass between duplicate hosts.
+    UIView *previousCompact=SGState.compactHost;
+    UIView *previousFull=SGState.fullHost;
+    UIView *nextCompact=nil, *nextFull=nil;
     for (UIView *host in SGNativePlaybackLiveHosts()) {
+        if (!SGVisible(host)) continue;
         SGPlaybackHostRole role=SGNativePlaybackRoleForHost(host);
-        if (role==SGPlaybackHostRoleCompact && SGVisible(host)) SGState.compactHost=host;
-        else if (role==SGPlaybackHostRoleFull && SGVisible(host)) SGState.fullHost=host;
+        if (role==SGPlaybackHostRoleCompact && (!nextCompact || host==previousCompact))
+            nextCompact=host;
+        else if (role==SGPlaybackHostRoleFull && (!nextFull || host==previousFull))
+            nextFull=host;
     }
+    SGState.compactHost=nextCompact;
+    SGState.fullHost=nextFull;
     SGState.compactVisible=SGVisible(SGState.compactHost);
     SGState.fullVisible=SGVisible(SGState.fullHost);
     SGState.timestamp=NSDate.date.timeIntervalSince1970;
