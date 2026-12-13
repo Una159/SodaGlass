@@ -6,7 +6,12 @@ static SGPlaybackStateSnapshot *SGState;
 @end
 
 static BOOL SGVisible(UIView *v) {
-    return v && v.window && !v.hidden && v.alpha>0.05 && CGRectGetWidth(v.bounds)>1 && CGRectGetHeight(v.bounds)>1;
+    UIWindow *window=v.window;
+    if (!window || CGRectIsEmpty(v.bounds) || CGRectGetWidth(v.bounds)<=1 || CGRectGetHeight(v.bounds)<=1) return NO;
+    for (UIView *ancestor=v; ancestor; ancestor=ancestor.superview)
+        if (ancestor.hidden || ancestor.alpha<=0.05) return NO;
+    CGRect frame=[v convertRect:v.bounds toView:window];
+    return CGRectIntersectsRect(frame,window.bounds);
 }
 
 void SGPlaybackStateRefresh(void) {
