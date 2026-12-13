@@ -10,6 +10,7 @@ static NSMutableDictionary<NSString *,NSValue *> *SGOriginalLayout;
 static NSMapTable<Class,NSValue *> *SGMoveByClass;
 static NSMapTable<Class,NSValue *> *SGLayoutByClass;
 static NSMutableSet<Class> *SGHookedPlaybackClasses;
+static BOOL SGCompactRecoveryPending;
 
 static BOOL SGPlaybackExactClass(Class cls) {
     return cls && SGSodaSurfaceForClassName(NSStringFromClass(cls)) == SGSodaSurfacePlayback;
@@ -75,6 +76,8 @@ static BOOL SGHookPlaybackClass(Class cls) {
     if (!cls || [SGHookedPlaybackClasses containsObject:cls]) return NO;
     [SGHookedPlaybackClasses addObject:cls];
     NSString *name=NSStringFromClass(cls);
+    if (SGSodaPlaybackRoleForClassName(name)==SGSodaPlaybackRoleCompact)
+        SGCompactRecoveryPending=YES;
     Method move=class_getInstanceMethod(cls,@selector(didMoveToWindow));
     Method layout=class_getInstanceMethod(cls,@selector(layoutSubviews));
     if (move) {
@@ -123,23 +126,25 @@ static void SGRecoverCompactViews(UIView *view, Class compactClass, NSUInteger d
     if (!view || !remaining || !*remaining || depth>24) return;
     (*remaining)--;
     if (object_getClass(view)==compactClass) SGPlaybackObserve(view);
-    for (UIView *child in view.subviews) {
+    // Snapshot children because the host callback may insert a glass subview.
+    for (UIView *child in [view.subviews copy]) {
         if (!*remaining) break;
         SGRecoverCompactViews(child,compactClass,depth+1,remaining);
     }
 }
 
 void SGNativePlaybackRefreshConfirmedHooks(UIWindow *window) {
-    // A newly loaded framework can already have live mini-player instances before
-    // we install its hooks. Recover those instances once, only on a fresh hook.
+    // Recover instances created before hook installation, including the initial
+    // class-list install. Never scan unless a confirmed compact hook was installed.
     if (!SGHookedPlaybackClasses) return;
     Class compact=NSClassFromString(@"BNPlayInterface.BNPlayIndicatorView");
-    if (compact && [compact isSubclassOfClass:UIView.class] &&
-        SGSodaPlaybackRoleForClassName(NSStringFromClass(compact))==SGSodaPlaybackRoleCompact &&
-        SGHookPlaybackClass(compact) && window) {
-        NSUInteger remaining=5000;
-        SGRecoverCompactViews(window,compact,0,&remaining);
-    }
+    if (!compact || ![compact isSubclassOfClass:UIView.class] ||
+        SGSodaPlaybackRoleForClassName(NSStringFromClass(compact))!=SGSodaPlaybackRoleCompact) return;
+    SGHookPlaybackClass(compact);
+    if (!window || !SGCompactRecoveryPending) return;
+    SGCompactRecoveryPending=NO;
+    NSUInteger remaining=5000;
+    SGRecoverCompactViews(window,compact,0,&remaining);
 }
 
 NSArray<UIView *> *SGNativePlaybackLiveHosts(void) {
