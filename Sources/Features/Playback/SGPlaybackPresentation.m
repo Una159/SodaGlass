@@ -63,8 +63,13 @@ NSString *SGPlaybackPresentationReport(void) {
     UIView *fullGlass=state.fullHost?objc_getAssociatedObject(state.fullHost,&SGPlaybackGlassKey):nil;
     BOOL compactApplied=state.compactVisible && compactGlass && compactGlass.superview==state.compactHost;
     BOOL fullApplied=state.fullVisible && fullGlass && fullGlass.superview==state.fullHost;
-    return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ compactGlass=%@ fullGlass=%@ applied=%lu skipped=%lu note=applied-count-is-historical",
+    BOOL compactVisibleGlass=compactApplied && !compactGlass.hidden && compactGlass.alpha>0.05 &&
+        CGRectGetWidth(compactGlass.bounds)>1 && CGRectGetHeight(compactGlass.bounds)>1;
+    BOOL fullVisibleGlass=fullApplied && !fullGlass.hidden && fullGlass.alpha>0.05 &&
+        CGRectGetWidth(fullGlass.bounds)>1 && CGRectGetHeight(fullGlass.bounds)>1;
+    return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ compactGlass=%@ fullGlass=%@ compactGlassVisible=%@ fullGlassVisible=%@ applied=%lu skipped=%lu note=attachment-and-visibility-not-visual-acceptance",
         state.compactVisible?@"ready":@"waiting",state.fullVisible?@"ready":@"waiting",
         compactApplied?@"attached":@"not-attached",fullApplied?@"attached":@"not-attached",
+        compactVisibleGlass?@"yes":@"no",fullVisibleGlass?@"yes":@"no",
         (unsigned long)SGPresentationApplied,(unsigned long)SGPresentationSkipped];
 }
