@@ -57,16 +57,23 @@ void SGPlaybackPresentationReset(void) {
     for (UIView *host in SGNativePlaybackLiveHosts()) SGRemoveGlass(host);
 }
 
+static BOOL SGGlassActuallyVisible(UIView *glass, UIView *host) {
+    if (!glass || !host || glass.superview!=host || !host.window) return NO;
+    if (CGRectGetWidth(glass.bounds)<=1 || CGRectGetHeight(glass.bounds)<=1) return NO;
+    for (UIView *node=glass; node; node=node.superview)
+        if (node.hidden || node.alpha<=0.05) return NO;
+    CGRect frame=[glass convertRect:glass.bounds toView:host.window];
+    return CGRectIntersectsRect(frame,host.window.bounds);
+}
+
 NSString *SGPlaybackPresentationReport(void) {
     SGPlaybackStateSnapshot *state=SGPlaybackStateCurrent();
     UIView *compactGlass=state.compactHost?objc_getAssociatedObject(state.compactHost,&SGPlaybackGlassKey):nil;
     UIView *fullGlass=state.fullHost?objc_getAssociatedObject(state.fullHost,&SGPlaybackGlassKey):nil;
     BOOL compactApplied=state.compactVisible && compactGlass && compactGlass.superview==state.compactHost;
     BOOL fullApplied=state.fullVisible && fullGlass && fullGlass.superview==state.fullHost;
-    BOOL compactVisibleGlass=compactApplied && !compactGlass.hidden && compactGlass.alpha>0.05 &&
-        CGRectGetWidth(compactGlass.bounds)>1 && CGRectGetHeight(compactGlass.bounds)>1;
-    BOOL fullVisibleGlass=fullApplied && !fullGlass.hidden && fullGlass.alpha>0.05 &&
-        CGRectGetWidth(fullGlass.bounds)>1 && CGRectGetHeight(fullGlass.bounds)>1;
+    BOOL compactVisibleGlass=compactApplied && SGGlassActuallyVisible(compactGlass,state.compactHost);
+    BOOL fullVisibleGlass=fullApplied && SGGlassActuallyVisible(fullGlass,state.fullHost);
     return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ compactGlass=%@ fullGlass=%@ compactGlassVisible=%@ fullGlassVisible=%@ applied=%lu skipped=%lu note=attachment-and-visibility-not-visual-acceptance",
         state.compactVisible?@"ready":@"waiting",state.fullVisible?@"ready":@"waiting",
         compactApplied?@"attached":@"not-attached",fullApplied?@"attached":@"not-attached",
