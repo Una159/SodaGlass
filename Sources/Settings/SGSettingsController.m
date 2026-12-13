@@ -154,13 +154,14 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 @interface SGSettingsController : UITableViewController
 @property(nonatomic,weak) UIWindow *hostWindow;
+@property(nonatomic,strong) NSNumber *detailSection;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,UILabel *> *parameterValueLabels;
 @end
 @implementation SGSettingsController
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.parameterValueLabels=[NSMutableDictionary dictionary];
-    self.title=@"SodaGlass";
+    self.title=self.detailSection ? [self sectionNames][self.detailSection.integerValue] : @"SodaGlass";
     self.view.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.separatorInset=UIEdgeInsetsMake(0,54,0,16);
@@ -204,6 +205,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 
 - (void)setupStudioHeader {
+    if (self.detailSection) return;
     CGFloat width=MAX(1,self.tableView.bounds.size.width);
     UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,166)];
     header.backgroundColor=UIColor.clearColor;
@@ -258,6 +260,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 
 - (void)close {
+    if (self.detailSection) { [self.navigationController popViewControllerAnimated:YES]; return; }
     void (^finish)(void)=^{ if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); };
     if (self.navigationController && self.navigationController.viewControllers.firstObject!=self) {
         UINavigationController *navigation=self.navigationController;
@@ -272,14 +275,20 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     }
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 9; }
+- (NSArray<NSString *> *)sectionNames { return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于"]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.detailSection ? 1 : 3; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (!self.detailSection) return section==0?6:section==1?2:1;
+    section=self.detailSection.integerValue;
     return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?7:section==7?4:2;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于"][section];
+    if (!self.detailSection) return @[@"功能设置",@"高级功能",@"关于与支持"][section];
+    return [self sectionNames][self.detailSection.integerValue];
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (!self.detailSection) return nil;
+    section=self.detailSection.integerValue;
     if(section==0) return @"总开关关闭时所有玻璃效果停止；即时加载默认开启，用于动态标题和复用控件。";
     if(section==1) return @"这里的开关均对应已确认的宿主类，不使用模糊功能名。";
     if(section==2) return @"播放页按真实控件拆分，封面、控制按钮、歌词、评论和标题互不绑定。";
@@ -362,6 +371,14 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh();
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
+    if (!self.detailSection) {
+        NSInteger index=path.section==0?path.row:path.section==1?6+path.row:8;
+        NSArray *symbols=@[@"sparkles",@"square.grid.2x2",@"music.note",@"paintbrush",@"rectangle.bottomthird.inset.filled",@"eye.slash",@"waveform.path.ecg",@"folder",@"info.circle"];
+        UITableViewCell *entry=[self baseCell:[self sectionNames][index] detail:nil symbol:symbols[index]];
+        entry.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+        return entry;
+    }
+    path=[NSIndexPath indexPathForRow:path.row inSection:self.detailSection.integerValue];
     UITableViewCell *cell=nil;
     if(path.section==0){
         NSArray *titles=@[@"全局液态玻璃",@"即时玻璃加载",@"底栏透明化",@"悬浮底栏玻璃"];
@@ -520,6 +537,15 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
+    if (!self.detailSection) {
+        NSInteger index=path.section==0?path.row:path.section==1?6+path.row:8;
+        SGSettingsController *child=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+        child.detailSection=@(index);
+        child.hostWindow=self.hostWindow;
+        [self.navigationController pushViewController:child animated:YES];
+        return;
+    }
+    path=[NSIndexPath indexPathForRow:path.row inSection:self.detailSection.integerValue];
     if(path.section==6 && path.row==5){
         UIWindow *w=self.hostWindow; if(!w) return;
         [self.navigationController pushViewController:SGDiagnosticsViewController(w) animated:YES];
