@@ -59,7 +59,12 @@ void SGPlaybackPresentationReset(void) {
 
 NSString *SGPlaybackPresentationReport(void) {
     SGPlaybackStateSnapshot *state=SGPlaybackStateCurrent();
-    return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ applied=%lu skipped=%lu",
+    UIView *compactGlass=state.compactHost?objc_getAssociatedObject(state.compactHost,&SGPlaybackGlassKey):nil;
+    UIView *fullGlass=state.fullHost?objc_getAssociatedObject(state.fullHost,&SGPlaybackGlassKey):nil;
+    BOOL compactApplied=state.compactVisible && compactGlass && compactGlass.superview==state.compactHost;
+    BOOL fullApplied=state.fullVisible && fullGlass && fullGlass.superview==state.fullHost;
+    return [NSString stringWithFormat:@"playbackPresentation compact=%@ full=%@ compactGlass=%@ fullGlass=%@ applied=%lu skipped=%lu note=applied-count-is-historical",
         state.compactVisible?@"ready":@"waiting",state.fullVisible?@"ready":@"waiting",
+        compactApplied?@"attached":@"not-attached",fullApplied?@"attached":@"not-attached",
         (unsigned long)SGPresentationApplied,(unsigned long)SGPresentationSkipped];
 }
