@@ -30,6 +30,11 @@ static SGPlaybackHostRole SGSuggestRole(UIView *view) {
     NSString *s=NSStringFromClass(view.class).lowercaseString;
     if ([s containsString:@"lyric"]) return SGPlaybackHostRoleLyrics;
     if ([s containsString:@"comment"]) return SGPlaybackHostRoleComments;
+    // Mode selectors, recommendation pages and song tabs are surrounding UI,
+    // not generic compact/full playback hosts. Preserve diagnostic observations.
+    if ([s containsString:@"modeselect"] || [s containsString:@"recommendpage"] ||
+        [s containsString:@"songtab"] || [s containsString:@"listenvideo"])
+        return SGPlaybackHostRoleUnknown;
     // Geometry is evidence only, never enough to activate a hook.
     CGFloat h=CGRectGetHeight(view.bounds), w=CGRectGetWidth(view.bounds);
     if (view.window && w>200 && h>=40 && h<=130) return SGPlaybackHostRoleCompact;
