@@ -151,7 +151,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     if (![prefs isKindOfClass:NSDictionary.class]) return 0;
     NSSet *allowed=[NSSet setWithArray:SGManagedPreferenceKeys()];
     NSDictionary *ranges=@{@"SodaGlass.material":@[@0,@2],@"SodaGlass.globalRadius":@[@8,@48],@"SodaGlass.globalAlpha":@[@0.4,@1],@"SodaGlass.radius":@[@10,@36],@"SodaGlass.alpha":@[@0.4,@1],@"SodaGlass.inset":@[@0,@30],@"SodaGlass.lift":@[@0,@12]};
-    NSUInteger applied=0;
+    NSMutableDictionary<NSString *,NSNumber *> *validated=[NSMutableDictionary dictionary];
     for (NSString *key in prefs) {
         id value=prefs[key];
         if (![allowed containsObject:key] || ![value isKindOfClass:NSNumber.class]) continue;
@@ -161,10 +161,20 @@ static NSUInteger SGImportConfiguration(NSString *json) {
             if (!(number >= [range[0] doubleValue] && number <= [range[1] doubleValue])) continue;
             if ([key isEqualToString:@"SodaGlass.material"] && number != [value integerValue]) continue;
         } else if (number!=0 && number!=1) continue;
-        [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
-        applied++;
+        validated[key]=value;
     }
-    return applied;
+    // Validate the combined tab configuration before changing any preferences.
+    NSUInteger visible=0;
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    for (NSUInteger i=0;i<5;i++) {
+        NSString *key=SGSettingsHideTabKey(i);
+        NSNumber *candidate=validated[key];
+        BOOL hidden=candidate ? candidate.boolValue : [defaults boolForKey:key];
+        if (!hidden) visible++;
+    }
+    if (!visible) return 0;
+    for (NSString *key in validated) [defaults setObject:validated[key] forKey:key];
+    return validated.count;
 }
 
 @interface SGSettingsController : UITableViewController
