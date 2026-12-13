@@ -11,7 +11,7 @@ typedef NS_ENUM(NSUInteger, SGPlaybackHostRole) {
 typedef void (^SGNativePlaybackHostHandler)(UIView *host);
 
 FOUNDATION_EXPORT void SGNativePlaybackInstall(SGNativePlaybackHostHandler handler);
-FOUNDATION_EXPORT void SGNativePlaybackRefreshConfirmedHooks(void);
+FOUNDATION_EXPORT void SGNativePlaybackRefreshConfirmedHooks(UIWindow *window);
 FOUNDATION_EXPORT NSArray<UIView *> *SGNativePlaybackLiveHosts(void);
 FOUNDATION_EXPORT SGPlaybackHostRole SGNativePlaybackRoleForHost(UIView *host);
 FOUNDATION_EXPORT NSString *SGNativePlaybackRoleName(SGPlaybackHostRole role);
