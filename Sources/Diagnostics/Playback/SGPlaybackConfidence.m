@@ -7,6 +7,18 @@
 
 static NSUInteger SGClampPercent(CGFloat v) { return (NSUInteger)MAX(0,MIN(100,lround(v))); }
 
+static BOOL SGExcludedGenericPlayerCandidate(NSString *name) {
+    NSString *s=name.lowercaseString;
+    if (!s.length) return YES;
+    // These are feature/page containers observed around playback UI, not generic
+    // compact/full player hosts. Keep them in Discovery diagnostics, but never
+    // let geometry/scene scoring promote them into adapter suggestions.
+    return [s containsString:@"modeselect"] ||
+           [s containsString:@"recommendpage"] ||
+           [s containsString:@"songtab"] ||
+           [s containsString:@"listenvideo"];
+}
+
 static SGPlaybackConfidence *SGScore(SGPlaybackCandidate *c) {
     SGPlaybackConfidence *r=[SGPlaybackConfidence new]; r.className=c.className;
     CGFloat passes=MAX((CGFloat)c.observationPasses,1.0);
@@ -39,8 +51,7 @@ NSArray<SGPlaybackConfidence *> *SGPlaybackConfidenceRankings(void) {
     NSMutableArray *rows=[NSMutableArray array];
     for (SGPlaybackCandidate *c in SGPlaybackDiscoveryCandidates()) {
         if (c.suggestedRole==SGPlaybackHostRoleLyrics || c.suggestedRole==SGPlaybackHostRoleComments) continue;
-        // Listen Video is a separately styled component, not evidence for the generic Full player host.
-        if ([c.className.lowercaseString containsString:@"listenvideo"]) continue;
+        if (SGExcludedGenericPlayerCandidate(c.className)) continue;
         [rows addObject:SGScore(c)];
     }
     [rows sortUsingComparator:^NSComparisonResult(SGPlaybackConfidence *a, SGPlaybackConfidence *b) {
