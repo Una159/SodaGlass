@@ -160,7 +160,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.parameterValueLabels=[NSMutableDictionary dictionary];
-    self.title=@"SodaGlass 控制中心";
+    self.title=@"SodaGlass";
     self.view.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.backgroundColor=UIColor.systemGroupedBackgroundColor;
     self.tableView.separatorInset=UIEdgeInsetsMake(0,54,0,16);
@@ -204,56 +204,56 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 
 - (void)setupStudioHeader {
-    CGFloat width=MAX(self.view.bounds.size.width, UIScreen.mainScreen.bounds.size.width);
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,132)];
+    CGFloat width=MAX(1,self.tableView.bounds.size.width);
+    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,166)];
     header.backgroundColor=UIColor.clearColor;
-
-    UIView *content=[[UIView alloc] initWithFrame:CGRectMake(20,22,MAX(0,width-40),100)];
-    content.autoresizingMask=UIViewAutoresizingFlexibleWidth;
-    content.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
-    content.layer.cornerRadius=20.0;
-    content.layer.cornerCurve=kCACornerCurveContinuous;
-    content.layer.borderWidth=0.5;
-    content.layer.borderColor=[UIColor.separatorColor colorWithAlphaComponent:.18].CGColor;
-
-    UIImageView *icon=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"drop.fill"]];
-    icon.tintColor=UIColor.systemBlueColor;
-    icon.contentMode=UIViewContentModeScaleAspectFit;
-    icon.frame=CGRectMake(16,16,34,34);
-    [content addSubview:icon];
-
-    UILabel *title=[[UILabel alloc] initWithFrame:CGRectMake(62,11,content.bounds.size.width-150,24)];
-    title.autoresizingMask=UIViewAutoresizingFlexibleWidth;
+    UILabel *title=[UILabel new];
     title.text=@"SodaGlass";
+    title.font=[UIFont preferredFontForTextStyle:UIFontTextStyleLargeTitle];
+    title.adjustsFontForContentSizeCategory=YES;
     title.textColor=UIColor.labelColor;
-    title.font=[UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
-    [content addSubview:title];
-
-    UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(62,35,content.bounds.size.width-150,18)];
-    status.autoresizingMask=UIViewAutoresizingFlexibleWidth;
-    status.text=[NSString stringWithFormat:@"v%@ · 汽水 %@ · %@",SGPluginVersion,SGHostVersion(),SGPrefBool(@"SodaGlass.enabled",YES)?@"运行中":@"已停用"];
-    status.textColor=UIColor.secondaryLabelColor;
-    status.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    [content addSubview:status];
-
-    UILabel *summary=[[UILabel alloc] initWithFrame:CGRectMake(16,64,content.bounds.size.width-32,22)];
-    summary.autoresizingMask=UIViewAutoresizingFlexibleWidth;
-    summary.text=[NSString stringWithFormat:@"已启用组件 %lu/%lu  ·  即时加载 %@",
-                  (unsigned long)SGEnabledComponentCount(),(unsigned long)SGComponentKeys().count,
-                  SGPrefBool(@"SodaGlass.instantGlass",YES)?@"开启":@"关闭"];
-    summary.textColor=UIColor.secondaryLabelColor;
-    summary.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-    [content addSubview:summary];
-
+    UILabel *version=[UILabel new];
+    version.text=[NSString stringWithFormat:@"Version %@",SGPluginVersion];
+    version.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    version.textColor=UIColor.secondaryLabelColor;
+    UILabel *author=[UILabel new];
+    author.text=@"Developed by Una159";
+    author.font=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+    author.textColor=UIColor.secondaryLabelColor;
+    for (UILabel *label in @[title,version,author]) {
+        label.textAlignment=NSTextAlignmentCenter;
+        label.adjustsFontForContentSizeCategory=YES;
+    }
+    UIStackView *identity=[[UIStackView alloc] initWithArrangedSubviews:@[title,version,author]];
+    identity.axis=UILayoutConstraintAxisVertical;
+    identity.spacing=3;
+    identity.translatesAutoresizingMaskIntoConstraints=NO;
+    UILabel *masterLabel=[UILabel new];
+    masterLabel.text=@"启用 SodaGlass";
+    masterLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     UISwitch *master=[UISwitch new];
     master.tag=0;
     master.on=SGPrefBool(@"SodaGlass.enabled",YES);
     [master addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
-    master.center=CGPointMake(content.bounds.size.width-42,34);
-    master.autoresizingMask=UIViewAutoresizingFlexibleLeftMargin;
-    [content addSubview:master];
-
-    [header addSubview:content];
+    UIStackView *controls=[[UIStackView alloc] initWithArrangedSubviews:@[masterLabel,master]];
+    controls.alignment=UIStackViewAlignmentCenter;
+    controls.distribution=UIStackViewDistributionEqualSpacing;
+    controls.translatesAutoresizingMaskIntoConstraints=NO;
+    [header addSubview:identity];
+    [header addSubview:controls];
+    [NSLayoutConstraint activateConstraints:@[
+        [identity.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
+        [identity.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
+        [identity.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
+        [controls.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:32],
+        [controls.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-32],
+        [controls.topAnchor constraintEqualToAnchor:identity.bottomAnchor constant:18],
+        [controls.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-12]
+    ]];
+    CGFloat height=[header systemLayoutSizeFittingSize:CGSizeMake(width,UILayoutFittingCompressedSize.height)
+                         withHorizontalFittingPriority:UILayoutPriorityRequired
+                               verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height;
+    header.frame=CGRectMake(0,0,width,MAX(166,height));
     self.tableView.tableHeaderView=header;
 }
 
@@ -303,7 +303,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     cell.textLabel.textColor=UIColor.labelColor;
     cell.textLabel.text=title; cell.detailTextLabel.text=detail; cell.detailTextLabel.numberOfLines=2;
-    if(@available(iOS 13.0,*)){ cell.imageView.image=[UIImage systemImageNamed:symbol]; cell.imageView.tintColor=UIColor.systemBlueColor; }
+    if(@available(iOS 13.0,*)){ cell.imageView.image=[UIImage systemImageNamed:symbol]; cell.imageView.tintColor=[UIColor colorWithRed:0.98 green:0.22 blue:0.36 alpha:1.0]; }
     cell.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;
     cell.textLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
     cell.detailTextLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
