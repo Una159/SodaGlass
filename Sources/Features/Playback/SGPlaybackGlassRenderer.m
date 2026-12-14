@@ -91,7 +91,9 @@ static void SGApplyVisualParameters(UIView *glass, UIView *host, SGPlaybackHostR
 void SGPlaybackGlassUpdateAnimated(UIView *glass, UIView *host, SGPlaybackHostRole role, BOOL animated) {
     if (!glass || !host) return;
     SGUpdates++;
-    glass.frame=host.bounds;
+    // Nested mini-player backgrounds use a different coordinate system from the host.
+    // Convert the host rectangle into the glass container before updating geometry.
+    glass.frame=glass.superview ? [host convertRect:host.bounds toView:glass.superview] : host.bounds;
     glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     BOOL allowAnimation=animated && !UIAccessibilityIsReduceMotionEnabled() && host.window;
     if (!allowAnimation) { SGApplyVisualParameters(glass,host,role); return; }
