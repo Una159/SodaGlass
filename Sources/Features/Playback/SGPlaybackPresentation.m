@@ -33,23 +33,26 @@ static void SGRemoveGlass(UIView *host) {
 static void SGApplyGlass(UIView *host, SGPlaybackHostRole role) {
     if (!host || (role!=SGPlaybackHostRoleCompact && role!=SGPlaybackHostRoleFull)) { SGPresentationSkipped++; return; }
     UIView *glass=SGGlassForHost(host,role);
-    if (glass.superview!=host) {
-        // The native mini-player already owns a BlurView. Place our material
-        // above that background, but below song information and controls.
-        UIView *nativeBlur=nil;
-        if (role==SGPlaybackHostRoleCompact) {
-            for (UIView *child in host.subviews) {
-                NSString *name=NSStringFromClass(child.class);
-                if ([name isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView8BlurView"]) {
-                    nativeBlur=child;
-                    break;
-                }
+    // Recheck stacking on every refresh: the host may reorder native subviews
+    // during layout without detaching the plugin glass.
+    UIView *nativeBlur=nil;
+    if (role==SGPlaybackHostRoleCompact) {
+        for (UIView *child in host.subviews) {
+            if ([NSStringFromClass(child.class) isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView8BlurView"]) {
+                nativeBlur=child;
+                break;
             }
         }
-        if (nativeBlur) [host insertSubview:glass aboveSubview:nativeBlur];
-        else [host insertSubview:glass atIndex:0];
-        SGPresentationApplied++;
     }
+    BOOL attached=(glass.superview==host);
+    if (nativeBlur) {
+        NSUInteger blurIndex=[host.subviews indexOfObjectIdenticalTo:nativeBlur];
+        NSUInteger glassIndex=attached?[host.subviews indexOfObjectIdenticalTo:glass]:NSNotFound;
+        if (!attached || glassIndex<=blurIndex) [host insertSubview:glass aboveSubview:nativeBlur];
+    } else if (!attached) {
+        [host insertSubview:glass atIndex:0];
+    }
+    if (!attached) SGPresentationApplied++;
     SGPlaybackTransitionPhase phase=SGPlaybackTransitionCurrentPhase();
     BOOL morphing=(phase==SGPlaybackTransitionPhaseExpanding || phase==SGPlaybackTransitionPhaseCollapsing);
     SGPlaybackGlassUpdateAnimated(glass,host,role,morphing);
