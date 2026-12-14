@@ -251,7 +251,15 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     NSMutableArray<NSNumber *> *filtered=[NSMutableArray array];
     NSArray<NSString *> *names=[self sectionNames];
     for (NSNumber *index in indices) {
-        if ([names[index.integerValue] localizedStandardContainsString:query]) [filtered addObject:index];
+        BOOL match=[names[index.integerValue] localizedStandardContainsString:query];
+        if (!match && (index.integerValue==1 || index.integerValue==2)) {
+            NSArray<NSNumber *> *components=index.integerValue==1 ? @[@6,@7,@8,@9,@10,@11,@12,@13,@14,@0] : @[@2,@3,@4,@5,@1,@15,@16,@17,@18];
+            NSArray<NSString *> *titles=SGComponentTitles();
+            for (NSNumber *component in components) {
+                if ([titles[component.unsignedIntegerValue] localizedStandardContainsString:query]) { match=YES; break; }
+            }
+        }
+        if (match) [filtered addObject:index];
     }
     return filtered;
 }
