@@ -211,6 +211,13 @@ static NSUInteger SGImportConfiguration(NSString *json) {
         self.navigationItem.hidesSearchBarWhenScrolling=NO;
         self.definesPresentationContext=YES;
     }
+    // UIKit owns interactive pop for pushed settings pages. The root has no
+    // navigation predecessor, so provide a separate edge gesture to close it.
+    if (!self.detailSection) {
+        UIScreenEdgePanGestureRecognizer *edge=[[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(handleRootEdgeSwipe:)];
+        edge.edges=UIRectEdgeLeft;
+        [self.view addGestureRecognizer:edge];
+    }
     [self setupStudioHeader];
     [self updateNavigationControls];
 }
@@ -221,7 +228,16 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     // Returning from a child must not rebuild the Auto Layout header or
     // synchronously reload all settings/diagnostic rows during the pop animation.
     [self.navigationController setNavigationBarHidden:NO animated:NO];
+    self.navigationController.interactivePopGestureRecognizer.enabled=YES;
     [self updateNavigationControls];
+}
+
+- (void)handleRootEdgeSwipe:(UIScreenEdgePanGestureRecognizer *)gesture {
+    if (gesture.state!=UIGestureRecognizerStateEnded) return;
+    if (self.navigationController.topViewController!=self) return;
+    CGPoint translation=[gesture translationInView:self.view];
+    CGPoint velocity=[gesture velocityInView:self.view];
+    if (translation.x>90.0 || (translation.x>35.0 && velocity.x>350.0)) [self close];
 }
 
 - (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
