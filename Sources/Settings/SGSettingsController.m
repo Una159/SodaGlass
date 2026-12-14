@@ -177,7 +177,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     return validated.count;
 }
 
-@interface SGSettingsController : UITableViewController
+@interface SGSettingsController : UITableViewController <UISearchResultsUpdating>
 @property(nonatomic,weak) UIWindow *hostWindow;
 @property(nonatomic,strong) NSNumber *detailSection;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,UILabel *> *parameterValueLabels;
@@ -202,6 +202,15 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     self.navigationController.navigationBar.scrollEdgeAppearance=nav;
     self.navigationController.navigationBar.compactAppearance=nav;
 
+    if (!self.detailSection) {
+        UISearchController *search=[[UISearchController alloc] initWithSearchResultsController:nil];
+        search.obscuresBackgroundDuringPresentation=NO;
+        search.searchBar.placeholder=@"搜索插件设置";
+        search.searchResultsUpdater=self;
+        self.navigationItem.searchController=search;
+        self.navigationItem.hidesSearchBarWhenScrolling=NO;
+        self.definesPresentationContext=YES;
+    }
     [self setupStudioHeader];
     [self updateNavigationControls];
 }
@@ -211,7 +220,24 @@ static NSUInteger SGImportConfiguration(NSString *json) {
     SGCachedHealthSnapshot=nil;
     if (!self.detailSection) [self setupStudioHeader];
     [self.tableView reloadData];
+    [self.navigationController setNavigationBarHidden:NO animated:NO];
     [self updateNavigationControls];
+}
+
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
+    [self.tableView reloadData];
+}
+
+- (NSArray<NSNumber *> *)visibleRootIndicesForSection:(NSInteger)section {
+    NSArray<NSNumber *> *indices=section==0?@[@0,@1,@2,@3,@4,@5]:section==1?@[@9,@13,@10,@11,@14,@12,@6,@15,@7]:@[@8];
+    NSString *query=[self.navigationItem.searchController.searchBar.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!query.length) return indices;
+    NSMutableArray<NSNumber *> *filtered=[NSMutableArray array];
+    NSArray<NSString *> *names=[self sectionNames];
+    for (NSNumber *index in indices) {
+        if ([names[index.integerValue] localizedStandardContainsString:query]) [filtered addObject:index];
+    }
+    return filtered;
 }
 
 - (void)updateNavigationControls {
@@ -305,7 +331,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (NSArray<NSString *> *)sectionNames { return @[@"运行与加载",@"界面组件",@"播放组件",@"外观参数",@"底栏标签",@"界面精简",@"运行诊断",@"配置管理",@"关于",@"生命周期管理",@"兼容性管理",@"异常保护",@"功能自检",@"性能管理",@"实验性功能",@"日志管理"]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.detailSection ? 1 : 3; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (!self.detailSection) return section==0?6:section==1?9:1;
+    if (!self.detailSection) return [self visibleRootIndicesForSection:section].count;
     section=self.detailSection.integerValue;
     if (section>=9) return (section==9 || section==15)?2:1;
     return section==0?4:section==1?10:section==2?9:section==3?7:section==4?5:section==5?3:section==6?7:section==7?4:7;
@@ -400,7 +426,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     if (!self.detailSection) {
-        NSInteger index=path.section==0?path.row:path.section==1?[@[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row] integerValue]:8;
+        NSInteger index=[self visibleRootIndicesForSection:path.section][path.row].integerValue;
         NSArray *symbols=@[@"sparkles",@"square.grid.2x2",@"music.note",@"paintbrush",@"rectangle.bottomthird.inset.filled",@"eye.slash",@"waveform.path.ecg",@"folder",@"info.circle",@"clock",@"checkmark.shield",@"exclamationmark.shield",@"checklist",@"speedometer",@"flask",@"doc.text"];
         UITableViewCell *entry=[self baseCell:[self sectionNames][index] detail:nil symbol:symbols[index]];
         entry.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
