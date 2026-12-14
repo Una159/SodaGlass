@@ -640,7 +640,7 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
     if (!self.detailSection) {
-        NSInteger index=path.section==0?path.row:path.section==1?[@[@9,@13,@10,@11,@14,@12,@6,@15,@7][path.row] integerValue]:8;
+        NSInteger index=[self visibleRootIndicesForSection:path.section][path.row].integerValue;
         SGSettingsController *child=[[SGSettingsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
         child.detailSection=@(index);
         child.hostWindow=self.hostWindow;
