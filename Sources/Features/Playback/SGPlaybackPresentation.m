@@ -33,24 +33,32 @@ static void SGRemoveGlass(UIView *host) {
 static void SGApplyGlass(UIView *host, SGPlaybackHostRole role) {
     if (!host || (role!=SGPlaybackHostRoleCompact && role!=SGPlaybackHostRoleFull)) { SGPresentationSkipped++; return; }
     UIView *glass=SGGlassForHost(host,role);
-    // Recheck stacking on every refresh: the host may reorder native subviews
-    // during layout without detaching the plugin glass.
+    // The confirmed mini-player BlurView is nested inside two UIKit wrappers.
+    // Keep our glass in the same background container, never above the song
+    // information or playback controls at the host level.
     UIView *nativeBlur=nil;
     if (role==SGPlaybackHostRoleCompact) {
-        for (UIView *child in host.subviews) {
-            if ([NSStringFromClass(child.class) isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView8BlurView"]) {
-                nativeBlur=child;
-                break;
+        for (UIView *outer in host.subviews) {
+            for (UIView *middle in outer.subviews) {
+                for (UIView *child in middle.subviews) {
+                    if ([NSStringFromClass(child.class) isEqualToString:@"_TtCC15BNPlayInterface19BNPlayIndicatorView8BlurView"]) {
+                        nativeBlur=child;
+                        break;
+                    }
+                }
+                if (nativeBlur) break;
             }
+            if (nativeBlur) break;
         }
     }
-    BOOL attached=(glass.superview==host);
+    UIView *container=nativeBlur.superview ?: host;
+    BOOL attached=(glass.superview==container);
     if (nativeBlur) {
-        NSUInteger blurIndex=[host.subviews indexOfObjectIdenticalTo:nativeBlur];
-        NSUInteger glassIndex=attached?[host.subviews indexOfObjectIdenticalTo:glass]:NSNotFound;
-        if (!attached || glassIndex<=blurIndex) [host insertSubview:glass aboveSubview:nativeBlur];
+        NSUInteger blurIndex=[container.subviews indexOfObjectIdenticalTo:nativeBlur];
+        NSUInteger glassIndex=attached?[container.subviews indexOfObjectIdenticalTo:glass]:NSNotFound;
+        if (!attached || glassIndex<=blurIndex) [container insertSubview:glass aboveSubview:nativeBlur];
     } else if (!attached) {
-        [host insertSubview:glass atIndex:0];
+        [container insertSubview:glass atIndex:0];
     }
     if (!attached) SGPresentationApplied++;
     SGPlaybackTransitionPhase phase=SGPlaybackTransitionCurrentPhase();
@@ -74,7 +82,7 @@ void SGPlaybackPresentationReset(void) {
 }
 
 static BOOL SGGlassActuallyVisible(UIView *glass, UIView *host) {
-    if (!glass || !host || glass.superview!=host || !host.window) return NO;
+    if (!glass || !host || !glass.superview || !host.window) return NO;
     if (CGRectGetWidth(glass.bounds)<=1 || CGRectGetHeight(glass.bounds)<=1) return NO;
     for (UIView *node=glass; node; node=node.superview)
         if (node.hidden || node.alpha<=0.05) return NO;
@@ -86,8 +94,8 @@ NSString *SGPlaybackPresentationReport(void) {
     SGPlaybackStateSnapshot *state=SGPlaybackStateCurrent();
     UIView *compactGlass=state.compactHost?objc_getAssociatedObject(state.compactHost,&SGPlaybackGlassKey):nil;
     UIView *fullGlass=state.fullHost?objc_getAssociatedObject(state.fullHost,&SGPlaybackGlassKey):nil;
-    BOOL compactApplied=state.compactVisible && compactGlass && compactGlass.superview==state.compactHost;
-    BOOL fullApplied=state.fullVisible && fullGlass && fullGlass.superview==state.fullHost;
+    BOOL compactApplied=state.compactVisible && compactGlass && [compactGlass isDescendantOfView:state.compactHost];
+    BOOL fullApplied=state.fullVisible && fullGlass && [fullGlass isDescendantOfView:state.fullHost];
     BOOL compactVisibleGlass=compactApplied && SGGlassActuallyVisible(compactGlass,state.compactHost);
     BOOL fullVisibleGlass=fullApplied && SGGlassActuallyVisible(fullGlass,state.fullHost);
     BOOL compactEffectActive=compactVisibleGlass && [compactGlass isKindOfClass:UIVisualEffectView.class] &&
