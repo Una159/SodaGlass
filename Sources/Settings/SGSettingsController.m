@@ -218,8 +218,8 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     SGCachedHealthSnapshot=nil;
-    if (!self.detailSection) [self setupStudioHeader];
-    [self.tableView reloadData];
+    // Returning from a child must not rebuild the Auto Layout header or
+    // synchronously reload all settings/diagnostic rows during the pop animation.
     [self.navigationController setNavigationBarHidden:NO animated:NO];
     [self updateNavigationControls];
 }
@@ -313,7 +313,11 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 }
 
 - (void)close {
-    if (self.detailSection) { [self.navigationController popViewControllerAnimated:YES]; return; }
+    if (self.detailSection) {
+        [self.view endEditing:YES];
+        [self.navigationController popViewControllerAnimated:YES];
+        return;
+    }
     void (^finish)(void)=^{ if(self.hostWindow) SGSettingsRefresh(self.hostWindow); SGThemeRefresh(); };
     if (self.navigationController && self.navigationController.viewControllers.firstObject!=self) {
         UINavigationController *navigation=self.navigationController;
