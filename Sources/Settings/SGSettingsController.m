@@ -266,7 +266,11 @@ static NSUInteger SGImportConfiguration(NSString *json) {
 
 - (void)updateNavigationControls {
     BOOL pushed=(self.navigationController && self.navigationController.viewControllers.firstObject!=self);
-    if (pushed) {
+    if (pushed && self.detailSection) {
+        // Use UIKit's back item so the navigation controller retains its native interactive pop gesture.
+        self.navigationItem.leftBarButtonItem=nil;
+        self.navigationItem.hidesBackButton=NO;
+    } else if (pushed) {
         self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"chevron.left"]
                                                                                style:UIBarButtonItemStylePlain
                                                                               target:self
